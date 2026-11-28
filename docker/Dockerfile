@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
-# Services image: registry, key services, and the CP-ABE authority.
+# Application image (ztt-app): every client and service role, selected by ROLE.
+# It contains charm because CP-ABE publishers/subscribers need it, not only the authority.
 # Python version is pinned here and must match every other image (fairness rule 3).
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+ARG PYTHON_IMAGE=python:3.12.16-slim-bookworm
 
 # ---------------------------------------------------------------------------
 # charm-build: compile PBC and charm-crypto from pinned sources.
@@ -36,9 +37,9 @@ RUN git clone https://github.com/JHUISI/charm.git \
  && pip install --no-cache-dir .
 
 # ---------------------------------------------------------------------------
-# services: runtime image (no compilers).
+# app: runtime image (no compilers).
 # ---------------------------------------------------------------------------
-FROM ${PYTHON_IMAGE} AS services
+FROM ${PYTHON_IMAGE} AS app
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libgmp10 libssl3 \
@@ -51,19 +52,23 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-COPY requirements/services.txt /tmp/requirements/services.txt
-RUN pip install --no-cache-dir -r /tmp/requirements/services.txt
+COPY requirements/app.txt /tmp/requirements/app.txt
+RUN pip install --no-cache-dir -r /tmp/requirements/app.txt
 
 WORKDIR /app
+COPY common/ /app/common/
+COPY pki/ /app/pki/
+COPY clients/ /app/clients/
 
 # ---------------------------------------------------------------------------
-# test: services + pytest + the test tree. CI runs this target.
+# test: app + pytest + controller deps + the test tree. CI runs this target.
 # ---------------------------------------------------------------------------
-FROM services AS test
+FROM app AS test
 
-COPY requirements/test.txt /tmp/requirements/test.txt
-RUN pip install --no-cache-dir -r /tmp/requirements/test.txt
+COPY requirements/test.txt requirements/controller.txt /tmp/requirements/
+RUN pip install --no-cache-dir -r /tmp/requirements/test.txt -r /tmp/requirements/controller.txt
 
+COPY controller/ /app/controller/
 COPY pytest.ini /app/
 COPY tests/ /app/tests/
 

@@ -2,3 +2,5 @@ pycose==1.1.0
 # cbor2 6.x decodes arrays as tuples, which pycose 1.1.0 rejects (see DECISIONS.md)
 cbor2==5.6.5
 cryptography==44.0.2
+paho-mqtt==2.1.0
+PyYAML==6.0.2

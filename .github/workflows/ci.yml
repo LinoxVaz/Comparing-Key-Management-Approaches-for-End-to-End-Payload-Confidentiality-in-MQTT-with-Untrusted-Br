@@ -10,7 +10,7 @@ concurrency:
 
 jobs:
   unit:
-    name: Unit tests (services image)
+    name: Unit tests (app image)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -24,12 +24,12 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: docker/services.Dockerfile
+          file: docker/Dockerfile
           target: test
           load: true
-          tags: ztt-services:test
-          cache-from: type=gha,scope=services
-          cache-to: type=gha,scope=services,mode=max
+          tags: ztt-app:test
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
 
       - name: Run pytest in the image
-        run: docker run --rm ztt-services:test pytest -v
+        run: docker run --rm ztt-app:test pytest -v
