@@ -60,3 +60,25 @@ def test_late_start_skips_missed_deadlines_relative_to_t0(tmp_path):
 def test_wait_for_acks_tolerates_messages_queued_while_disconnected():
     infos = [FakeInfo(connected=False), FakeInfo(connected=True)]
     assert _wait_for_acks(infos, budget_s=0.1) == 1
+
+
+class FlakySender:
+    """protect() has no key for the first five seqs (e.g. the group key arrives late)."""
+    provider = None
+
+    def protect(self, topic, seq, plaintext):
+        from keyproviders.base import KeyUnavailable
+        if seq < 5:
+            raise KeyUnavailable("no key yet")
+        return plaintext
+
+
+def test_no_key_skips_instead_of_crashing(tmp_path):
+    cfg = RunConfig(run_id="r1", approach="tls_only", experiment="E0", rate_hz=50,
+                    duration_s=0.4, warmup_s=0.1, t0_ns=time.time_ns())
+    log = EventLog(tmp_path / "p.jsonl", "r1", "publisher", "publisher")
+    _publish_loop(cfg, SimpleNamespace(client=FakeClient()), FlakySender(), log)
+    ev = _events(log)
+    no_key = [e["seq"] for e in ev if e["event"] == "publish_skipped" and e.get("reason") == "no_key"]
+    assert no_key == [0, 1, 2, 3, 4]
+    assert [e["seq"] for e in ev if e["event"] == "published"] == list(range(5, 20))

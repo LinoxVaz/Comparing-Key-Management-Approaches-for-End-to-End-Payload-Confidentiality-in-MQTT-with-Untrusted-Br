@@ -11,7 +11,14 @@ import subprocess
 import pytest
 
 from common.config import RunConfig
-from controller.run_experiment import REPO_ROOT, compose, compose_env, make_run_id, prepare_run
+from controller.run_experiment import (
+    REPO_ROOT,
+    compose,
+    compose_env,
+    make_run_id,
+    prepare_run,
+    set_t0,
+)
 
 
 def _docker_available() -> bool:
@@ -39,8 +46,8 @@ def app_image():
     return "ztt-app:latest"
 
 
-def new_config(suffix: str, **overrides) -> RunConfig:
-    fields = {"experiment": "E0", "approach": "tls_only"}
+def new_config(suffix: str, approach: str = "tls_only", **overrides) -> RunConfig:
+    fields = {"experiment": "E0", "approach": approach}
     run_id = f"{make_run_id(fields, dt.datetime.now())}-{suffix}"
     return RunConfig(run_id=run_id, **fields, **overrides)
 
@@ -52,6 +59,23 @@ def broker_stack(app_image):
     env = compose_env(cfg)
     compose(["run", "--rm", "init-pki"], env)
     compose(["up", "-d", "mosquitto"], env)
+    try:
+        yield env, run_dir
+    finally:
+        compose(["down", "-v", "--remove-orphans"], env, check=False)
+
+
+@pytest.fixture(scope="module")
+def gk_stack(app_image):
+    """registry + gk-server running (no clients), for isolation checks."""
+    import time
+
+    cfg = new_config("gkstack", approach="gk", n_subscribers=1)
+    run_dir = prepare_run(REPO_ROOT, cfg, [])
+    env = compose_env(cfg)
+    compose(["run", "--rm", "init-pki"], env)
+    set_t0(run_dir, time.time_ns() + 3_600 * 10**9)
+    compose(["up", "-d", "--no-build", "registry", "gk-server"], env)
     try:
         yield env, run_dir
     finally:

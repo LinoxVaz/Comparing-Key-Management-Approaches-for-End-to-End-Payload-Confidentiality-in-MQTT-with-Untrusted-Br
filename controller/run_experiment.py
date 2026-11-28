@@ -122,9 +122,20 @@ def _docker_info(client) -> dict:
             "os": info.get("OperatingSystem"), "cgroup_version": info.get("CgroupVersion")}
 
 
-def _client_containers(client) -> list:
+CLIENT_SERVICES = ("publisher", "sub-authorized", "sub-revoked", "sub-unauthorized", "rogue",
+                   "archive", "late-joiner")
+
+
+def _service_containers(client) -> list:
     found = client.containers.list(all=True, filters={"label": f"{PROJECT_LABEL}={PROJECT}"})
-    return [c for c in found if c.labels.get(SERVICE_LABEL) != BROKER_SERVICE]
+    return [c for c in found if c.labels.get(SERVICE_LABEL) not in CLIENT_SERVICES
+            and c.labels.get(SERVICE_LABEL) != "init-pki"]
+
+
+def _client_containers(client) -> list:
+    """Clients finish on their own at t0 + duration + drain; services run until stopped."""
+    found = client.containers.list(all=True, filters={"label": f"{PROJECT_LABEL}={PROJECT}"})
+    return [c for c in found if c.labels.get(SERVICE_LABEL) in CLIENT_SERVICES]
 
 
 def run(cfg: RunConfig, scenario: list[dict], repo_root: Path = REPO_ROOT,
@@ -150,9 +161,16 @@ def run(cfg: RunConfig, scenario: list[dict], repo_root: Path = REPO_ROOT,
             remaining = max(1.0, deadline - time.monotonic())
             status = c.wait(timeout=remaining)
             result.exit_codes[c.labels[SERVICE_LABEL]] = int(status.get("StatusCode", -1))
+        # A service (registry, key service, broker) that died during the run invalidates it.
+        for c in _service_containers(client):
+            c.reload()
+            if c.status != "running":
+                result.exit_codes[c.labels[SERVICE_LABEL]] = int(c.attrs["State"].get("ExitCode", -1)) or -1
     finally:
         if sampler is not None:
             sampler.stop()
+        # SIGTERM lets services (registry, key services) flush their event logs.
+        compose(["stop", "-t", "10"], env, check=False, repo_root=repo_root)
         logs = compose(["logs", "--no-color"], env, check=False, repo_root=repo_root)
         (results_dir / "compose.log").write_text((logs.stdout or "") + (logs.stderr or ""),
                                                  encoding="utf-8")
