@@ -138,4 +138,10 @@ The run writes:
 - `runs/<run_id>/`: `config.yaml` (including t0), `scenario.yaml`, the PKI and the broker's data directory.
 - `results/<run_id>/`: one JSONL event log per process (`publisher.jsonl`, `sub-authorized-<logical_id>.jsonl`), `resources.jsonl` (1 Hz `docker stats`), `metadata.json` and `compose.log`.
 
-Approaches implemented so far: `tls_only`. The protected pipeline (COSE envelope, replay window, pending-key buffer, all rejection reasons) is in place and unit-tested; the first protected approach (`gk`) becomes runnable in P2b.
+Approaches implemented so far: `tls_only`, `gk` (Group Key with periodic rotation). Example:
+
+```bash
+python controller/run_experiment.py --approach gk --set duration_s=60 --set rotation_period_s=10
+```
+
+A `gk` run also writes `registry.jsonl` and `gk-server.jsonl` (rotations, wrap costs, acks, control-plane bytes).

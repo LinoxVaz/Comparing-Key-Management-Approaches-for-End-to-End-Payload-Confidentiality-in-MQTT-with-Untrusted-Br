@@ -50,7 +50,30 @@ def test_factories_tls_only():
     assert isinstance(make_receiver(_cfg(), CTX, lambda r: None), PlaintextReceiver)
 
 
-@pytest.mark.parametrize("approach", ["gk", "abe", "kas"])
+def test_factories_gk(tmp_path, monkeypatch):
+    import shutil
+
+    from common.pipeline import ProtectedReceiver, ProtectedSender
+    from keyproviders.gk import GkPublisherProvider, GkSubscriberProvider
+    from pki.init_pki import generate
+
+    generate(tmp_path / "pki", 1)
+    pubs = tmp_path / "publishers"
+    shutil.copytree(tmp_path / "pki" / "public" / "publisher", pubs / "publisher")
+    monkeypatch.setenv("PUBLISHERS_DIR", str(pubs))
+    cfg = _cfg("gk").replace(t0_ns=0)
+    pub_ctx = RoleContext("publisher", "publisher", tmp_path / "pki" / "publisher" / "publisher",
+                          lambda e, **f: None)
+    sub_ctx = RoleContext("sub-authorized", "sub-authorized-0",
+                          tmp_path / "pki" / "sub-authorized" / "sub-authorized-0", lambda e, **f: None)
+    sender = make_sender(cfg, pub_ctx)
+    receiver = make_receiver(cfg, sub_ctx, lambda r: None)
+    assert isinstance(sender, ProtectedSender) and isinstance(sender.provider, GkPublisherProvider)
+    assert isinstance(receiver, ProtectedReceiver) and isinstance(receiver.provider, GkSubscriberProvider)
+    assert receiver._trust.ids() == ["publisher"]
+
+
+@pytest.mark.parametrize("approach", ["abe", "kas"])
 def test_factories_unimplemented_approach(approach):
     with pytest.raises(NotImplementedError):
         make_sender(_cfg(approach), CTX)
