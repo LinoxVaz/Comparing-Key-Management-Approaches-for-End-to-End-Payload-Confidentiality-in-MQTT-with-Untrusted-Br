@@ -14,11 +14,12 @@ MQTT_PORT = int(os.environ.get("MQTT_PORT", "8883"))
 
 
 class MqttConnection:
-    """One paho client with mTLS, auto-reconnect and a `connected` event."""
+    """One paho client with mTLS, auto-reconnect, and `connected` / `subscribed` events."""
 
     def __init__(self, client_id: str, identity_dir: Path, on_connect_extra=None,
                  on_event=None) -> None:
         self.connected = threading.Event()
+        self.subscribed = threading.Event()
         self._on_connect_extra = on_connect_extra
         self._on_event = on_event or (lambda event, **fields: None)
         c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id,
@@ -29,6 +30,7 @@ class MqttConnection:
         c.reconnect_delay_set(min_delay=0.2, max_delay=2)
         c.on_connect = self._on_connect
         c.on_disconnect = self._on_disconnect
+        c.on_subscribe = self._on_subscribe
         self.client = c
 
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
@@ -39,10 +41,17 @@ class MqttConnection:
         if self._on_connect_extra is not None:
             self._on_connect_extra(client)
 
+    def _on_subscribe(self, client, userdata, mid, reason_code_list, properties) -> None:
+        if any(rc.is_failure for rc in reason_code_list):
+            self._on_event("subscribe_failed", reasons=[str(rc) for rc in reason_code_list])
+            return
+        self.subscribed.set()
+
     def _on_disconnect(self, client, userdata, flags, reason_code, properties) -> None:
         if self.connected.is_set():
             self._on_event("disconnected", reason=str(reason_code))
         self.connected.clear()
+        self.subscribed.clear()
 
     def start(self) -> None:
         self.client.connect_async(MQTT_HOST, MQTT_PORT, keepalive=30)

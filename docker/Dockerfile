@@ -59,6 +59,7 @@ WORKDIR /app
 COPY common/ /app/common/
 COPY pki/ /app/pki/
 COPY clients/ /app/clients/
+COPY keyproviders/ /app/keyproviders/
 
 # ---------------------------------------------------------------------------
 # test: app + pytest + controller deps + the test tree. CI runs this target.
