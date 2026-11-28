@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (services image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # The charm-build stage (PBC + charm-crypto) is cached in the GHA cache,
+      # so only changed layers rebuild on later runs.
+      - name: Build services test image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/services.Dockerfile
+          target: test
+          load: true
+          tags: ztt-services:test
+          cache-from: type=gha,scope=services
+          cache-to: type=gha,scope=services,mode=max
+
+      - name: Run pytest in the image
+        run: docker run --rm ztt-services:test pytest -v
