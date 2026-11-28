@@ -3,6 +3,9 @@
 #
 # Secrets isolation: every container mounts ONLY its own identity directory
 # (./runs/${RUN_ID}/pki/<container>) read-only. The broker gets only its server cert/key + CA.
+# Public material: clients mount the authorized publisher's public certificate
+# (pki/public/publisher); the registry mounts pki/public (public keys of all identities).
+# Key material never reaches the broker: services join control-net only, the broker data-net only.
 
 x-app: &app
   image: ztt-app:latest
@@ -15,6 +18,11 @@ x-app: &app
     CONFIG_PATH: /config/config.yaml
     SCENARIO_PATH: /config/scenario.yaml
     RESULTS_DIR: /results
+
+x-service: &service
+  <<: *app
+  command: ["python", "-m", "services.main"]
+  networks: [control-net]
 
 services:
   init-pki:
@@ -37,6 +45,33 @@ services:
       - ./runs/${RUN_ID}/pki/mosquitto/mosquitto:/mosquitto/certs:ro
       - ./runs/${RUN_ID}/mosquitto-data:/mosquitto/data
 
+  registry:
+    <<: *service
+    cpus: ${CPUS_REGISTRY:-1.0}
+    environment:
+      <<: *app-env
+      SERVICE: registry
+      CONTAINER: registry
+    volumes:
+      - ./runs/${RUN_ID}/pki/registry:/pki/self:ro
+      - ./runs/${RUN_ID}/pki/public:/pki/public:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./results/${RUN_ID}:/results
+
+  gk-server:
+    <<: *service
+    profiles: ["gk"]
+    cpus: ${CPUS_GK_SERVER:-1.0}
+    environment:
+      <<: *app-env
+      SERVICE: gk-server
+      CONTAINER: gk-server
+    depends_on: [registry]
+    volumes:
+      - ./runs/${RUN_ID}/pki/gk-server:/pki/self:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./results/${RUN_ID}:/results
+
   publisher:
     <<: *app
     cpus: ${CPUS_PUBLISHER:-1.0}
@@ -45,9 +80,13 @@ services:
       ROLE: publisher
       CONTAINER: publisher
     networks: [data-net, control-net]
-    depends_on: [mosquitto]
+    depends_on:
+      mosquitto: {condition: service_started}
+      registry: {condition: service_started}
+      gk-server: {condition: service_started, required: false}
     volumes:
       - ./runs/${RUN_ID}/pki/publisher:/pki/self:ro
+      - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro
       - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
       - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro
       - ./results/${RUN_ID}:/results
@@ -60,9 +99,13 @@ services:
       ROLE: subscriber
       CONTAINER: sub-authorized
     networks: [data-net, control-net]
-    depends_on: [mosquitto]
+    depends_on:
+      mosquitto: {condition: service_started}
+      registry: {condition: service_started}
+      gk-server: {condition: service_started, required: false}
     volumes:
       - ./runs/${RUN_ID}/pki/sub-authorized:/pki/self:ro
+      - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro
       - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
       - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro
       - ./results/${RUN_ID}:/results

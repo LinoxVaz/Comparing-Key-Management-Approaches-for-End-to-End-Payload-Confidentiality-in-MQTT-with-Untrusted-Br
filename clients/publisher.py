@@ -11,6 +11,7 @@ from common.eventlog import EventLog
 from common.pipeline import RoleContext, make_sender
 from common.schedule import Deadlines, wait_until_wall_ns
 from common.telemetry import build_payload, msg_id_for
+from keyproviders.base import KeyUnavailable
 
 ROLE = "publisher"
 
@@ -22,13 +23,16 @@ def run(cfg: RunConfig, container: str, results_dir: Path, identity_root: Path) 
     sender = make_sender(cfg, RoleContext(container, container, identity_dir, log.emit))
     provider = getattr(sender, "provider", None)
     bg = BackgroundLoop()
-    if provider is not None:
-        bg.start()
-        bg.run(provider.start(), timeout=max(5.0, (cfg.t0_ns - time.time_ns()) / 1e9))
     conn = MqttConnection(container, identity_dir, on_event=log.emit)
-    conn.start()
     log.emit("started")
     try:
+        if provider is not None:
+            bg.start()
+            try:
+                bg.run(provider.start(), timeout=max(5.0, (cfg.t0_ns - time.time_ns()) / 1e9 + 10))
+            except Exception as exc:  # publish anyway; protect() skips until a key arrives
+                log.emit("provider_start_failed", error=type(exc).__name__)
+        conn.start()
         connected = conn.connected.wait(timeout=max(1.0, (cfg.t0_ns - time.time_ns()) / 1e9))
         # On timeout, publishes queue locally and are sent once connected.
         log.emit("connected" if connected else "connect_timeout")
@@ -39,7 +43,10 @@ def run(cfg: RunConfig, container: str, results_dir: Path, identity_root: Path) 
     finally:
         conn.stop()
         if provider is not None:
-            bg.run(provider.stop(), timeout=5)
+            try:
+                bg.run(provider.stop(), timeout=5)
+            except Exception as exc:
+                log.emit("provider_stop_failed", error=type(exc).__name__)
             bg.stop()
         log.close()
 
@@ -65,7 +72,12 @@ def _publish_loop(cfg: RunConfig, conn: MqttConnection, sender, log: EventLog) -
             break
         payload = build_payload(cfg.run_id, cfg.seed, k, cfg.payload_bytes)
         ts_ns = time.time_ns()  # before protect: end-to-end latency includes crypto
-        data = sender.protect(topic, k, payload)
+        try:
+            data = sender.protect(topic, k, payload)
+        except KeyUnavailable:  # no epoch key yet: keep the schedule, never crash
+            log.emit("publish_skipped", seq=k, reason="no_key")
+            k += 1
+            continue
         infos.append(client.publish(topic, data, qos=cfg.qos))
         log.emit("published", ts_ns=ts_ns, msg_id=msg_id_for(cfg.seed, k), seq=k, topic=topic,
                  bytes=len(data))
