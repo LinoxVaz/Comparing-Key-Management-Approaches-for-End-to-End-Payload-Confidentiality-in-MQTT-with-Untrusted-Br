@@ -121,3 +121,64 @@ Each entry: **decision** — reason. Grouped by phase.
   - `topic` must match `telemetry/<segment>[/<segment>…]`, with no MQTT wildcards and no `:`, which is the kid separator.
 - **kid helpers:** `common/kid.py` provides `make_kid` and `parse_kid` for `"{approach}:{topic}:{key_epoch}:{member_version}"`.
 - **The P0 COSE spike tests are retired;** `tests/unit/test_envelope.py` supersedes them. The ABE spike stays until P4.
+
+## P2b — Group Key (gk)
+
+- **HTTP services use FastAPI + uvicorn + sse-starlette, as in spec §4,** with TLS client-certificate verification (`ssl_cert_reqs=CERT_REQUIRED`, CA = the run's CA).
+- **Client identity comes from a uvicorn protocol subclass.** Neither uvicorn 0.55 nor hypercorn 0.18 passes the verified client certificate to the app (checked in a spike). `services.http.PeerCertH11` subclasses uvicorn's h11 protocol, reads `peercert` in `connection_made`, and puts the CN in `scope["extensions"]["tls"]["client_cn"]`. The CN is the caller's identity for every authorization decision.
+- **Pinned versions:** fastapi 0.165.0, uvicorn 0.55.0, sse-starlette 3.7.1, httpx 0.29.0 (the async mTLS client for SSE and REST).
+- **Key wrapping (`common/wrap.py`), used by GK and later by the KAS:**
+  - ECIES style: each wrap uses a fresh ephemeral X25519 key.
+  - `KEK = HKDF-SHA256(ECDH, info = "ztt-wrap-v1|" + recipient_id + "|" + kid)`.
+  - `AES-256-GCM(KEK, nonce, DEK, aad = kid)`.
+  - Blob = `eph_pub(32) || nonce(12) || ct+tag(48)`, 92 bytes.
+  - Binding the recipient and the kid means a wrapped key cannot be replayed to another member or another epoch.
+- **Registry (`services/registry`):**
+  - The authorization table covers `publisher`, every `sub-authorized-<i>`, and `sub-revoked` in E1 only.
+  - Never authorized: `sub-unauthorized`, `rogue`, `archive`, `late-joiner` and the services.
+  - Each entry has `authorized_from_epoch` / `authorized_until_epoch` (the E2 hook).
+  - Only key services (CN `gk-server`, `kas`, `abe-authority`) may call `/members` or `/authorized`.
+  - The registry mounts `pki/public` (public keys only).
+- **GK server (`services/gk_server`):**
+  - Epoch 0 is created at start-up, before t0, so the publisher has a key at t0. Then a rotation runs at `t0 + k·rotation_period_s`.
+  - Each rotation: `dek_gen`, member list from the registry, one `wrap` per member, `rotation_wrapped(n, duration_ns, bytes)`.
+  - Rotation is idempotent on the target epoch, including concurrent duplicates.
+  - The full epoch history is kept (E2 hook).
+  - `rotation_completed(epoch, n, duration_ns)` is logged once, when every member of the epoch (including the publisher) has acked. It is measured with `perf_counter_ns` inside gk-server, and it means **ack-confirmed** completion.
+  - The spec metric "time until the last subscriber holds the new key" is computed in the analysis from the latest client `key_update` timestamp minus `rotation_started` (the clock is shared). It runs about 2 ms below the ack-confirmed figure.
+  - Epoch 0 includes container start-up (about 200 ms) and is excluded from rotation metrics.
+- **Rotation scheduler (`run_schedule`):**
+  - A failed rotation (for example, the registry is unreachable) is retried every 0.5 s and logs `rotation_failed(epoch, error)` each time, so it is never silent.
+  - Ticks that fell into the past during a stall are skipped and logged as `rotation_ticks_skipped`, never fired back to back.
+  - The controller marks a run not-OK if any service container (broker, registry, key service) stopped before the end.
+- **Keep-alive of 600 s on every mTLS service and client** (uvicorn `timeout_keep_alive`, httpx `keepalive_expiry`), the same for every approach. Without it, the 5 s defaults were shorter than any rotation period, so every ack and registry call paid a fresh mTLS handshake. That inflated ack-confirmed completion from about 7 ms to about 25 ms, and would have done the same to KAS request latency.
+- **uvicorn runs with `ws="none"`:** WebSocket upgrades would bypass `PeerCertH11`'s identity wrapper.
+- **Subscriber waiting on a skipped epoch:** if a push for a later epoch arrives while `get()` waits on an earlier one (the stream was down across rotations, or pushes were coalesced), the provider fetches the skipped key with `GET /keys/{kid}` instead of waiting until `key_wait_timeout_s`.
+  - GK has no member version: kid = `gk:<topic>:<epoch>:0`, and revocation (P5) will bump the epoch.
+- **Distribution:**
+  - `GET /keys/stream` (SSE): the first event is always the caller's wrapped key for the current epoch, so a reconnect gets the current state (spec §14). Then one event per rotation.
+  - `POST /keys/ack {kid}`.
+  - `GET /keys/{kid}` serves a missed or historical epoch, if the caller was a member of it.
+  - Callers that were never members get 403 and never receive a wrapped key (S2).
+- **GK providers (`keyproviders/gk.py`):**
+  - Each client holds one SSE stream and reconnects with backoff (0.2 s, doubling to 2 s), logging `stream_reconnect`.
+  - Each event: `unwrap` (as a `crypto_op`), then `key_update`, then the ack POST.
+  - The publisher's `current()` returns one `(kid, key)` tuple that is swapped atomically when a newer epoch arrives.
+  - A subscriber's `get(kid)` waits for the push for a future epoch, and fetches `/keys/{kid}` for an epoch at or below the newest it holds. A 403 there means `KeyDenied`.
+- **First key at start-up:** providers wait for it until `max(10 s, t0 − now + 5 s)`. They never fail start-up: a timeout logs `provider_start_timeout`. If the publisher still has no key, it logs `publish_skipped(reason="no_key")` and keeps its schedule.
+- **Publisher trust:** clients mount only `pki/public/publisher` at `/pki/publishers/publisher`, so the rogue's certificate is never trusted.
+- **`ctrl_bytes`:** logged on both ends for every control-plane message (registry, gk-server, each client). SSE pushes are counted per event.
+- **Observed GK behaviour:**
+  - At 10 Hz and at 100 Hz (N = 5), subscribers receive the new epoch key about 0.6 ms after the publisher, so no message waits in the pending buffer.
+  - The E0 latency cost of GK after a rotation is therefore near zero on one host. Its cost is in rekeying: N wraps plus N pushes, with all acks in about 20–60 ms after the first rotation.
+  - This is a result to report, not a measurement bug.
+- **Controller:**
+  - It waits only for client services (`CLIENT_SERVICES`).
+  - It runs `compose stop -t 10` before collecting logs, so the services flush their event logs on SIGTERM.
+  - `registry` has no profile and always runs; `gk-server` has profile `gk`.
+  - Clients declare `depends_on` the key service with `required: false`.
+- **P2a deferred items now closed:**
+  - `protect()` raising before the first key now skips that publish instead of crashing the loop.
+  - The `(kid, key)` swap is atomic.
+  - `BackgroundLoop.stop()` cancels its pending tasks.
+  - A provider start failure is logged inside `try`.

@@ -269,15 +269,47 @@ class ProtectedReceiver:
 
 
 # ---------------------------------------------------------------------------
-# Factories
+# Factories: the only place that knows which approach is active
 # ---------------------------------------------------------------------------
+PUBLISHERS_DIR_DEFAULT = "/pki/publishers"
+
+
+def _first_key_timeout_s(cfg: RunConfig) -> float:
+    # Wait for the first key until shortly after t0; later keys arrive by push.
+    if cfg.t0_ns is None:
+        return 30.0
+    return max(10.0, (cfg.t0_ns - time.time_ns()) / 1e9 + 5.0)
+
+
 def make_sender(cfg: RunConfig, ctx: RoleContext):
     if cfg.approach == "tls_only":
         return PlaintextSender()
+    if cfg.approach == "gk":
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+        from keyproviders.gk import GkPublisherProvider
+        from services.http import GK_URL
+
+        provider = GkPublisherProvider(ctx.logical_id, ctx.identity_dir, GK_URL, ctx.emit,
+                                       first_key_timeout_s=_first_key_timeout_s(cfg))
+        sign_key = load_pem_private_key((ctx.identity_dir / "sign.key").read_bytes(), None)
+        return ProtectedSender(provider, sign_key, ctx.logical_id, ctx.emit)
     raise NotImplementedError(f"approach {cfg.approach!r} arrives in a later phase")
 
 
 def make_receiver(cfg: RunConfig, ctx: RoleContext, on_result: OnResult):
     if cfg.approach == "tls_only":
         return PlaintextReceiver(on_result)
+    if cfg.approach == "gk":
+        import os
+
+        from keyproviders.gk import GkSubscriberProvider
+        from services.http import GK_URL
+
+        provider = GkSubscriberProvider(ctx.logical_id, ctx.identity_dir, GK_URL, ctx.emit,
+                                        first_key_timeout_s=_first_key_timeout_s(cfg))
+        trust = PublisherTrust.from_dir(Path(os.environ.get("PUBLISHERS_DIR", PUBLISHERS_DIR_DEFAULT)),
+                                        ctx.identity_dir / "ca.crt")
+        return ProtectedReceiver(provider, trust, ReplayGuard(cfg.replay_window), on_result,
+                                 ctx.emit, cfg.pending_buffer, cfg.key_wait_timeout_s)
     raise NotImplementedError(f"approach {cfg.approach!r} arrives in a later phase")
