@@ -69,7 +69,7 @@ COPY requirements/test.txt requirements/controller.txt /tmp/requirements/
 RUN pip install --no-cache-dir -r /tmp/requirements/test.txt -r /tmp/requirements/controller.txt
 
 COPY controller/ /app/controller/
-COPY pytest.ini /app/
+COPY pytest.ini docker-compose.yml /app/
 COPY tests/ /app/tests/
 
 CMD ["pytest", "-v"]

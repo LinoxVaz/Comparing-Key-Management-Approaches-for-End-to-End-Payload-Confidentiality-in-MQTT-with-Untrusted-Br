@@ -16,9 +16,11 @@ MQTT_PORT = int(os.environ.get("MQTT_PORT", "8883"))
 class MqttConnection:
     """One paho client with mTLS, auto-reconnect and a `connected` event."""
 
-    def __init__(self, client_id: str, identity_dir: Path, on_connect_extra=None) -> None:
+    def __init__(self, client_id: str, identity_dir: Path, on_connect_extra=None,
+                 on_event=None) -> None:
         self.connected = threading.Event()
         self._on_connect_extra = on_connect_extra
+        self._on_event = on_event or (lambda event, **fields: None)
         c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id,
                         protocol=mqtt.MQTTv311, clean_session=True)
         c.tls_set_context(client_ssl_context(identity_dir))
@@ -31,12 +33,15 @@ class MqttConnection:
 
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
         if reason_code.is_failure:
+            self._on_event("connect_failed", reason=str(reason_code))
             return
         self.connected.set()
         if self._on_connect_extra is not None:
             self._on_connect_extra(client)
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties) -> None:
+        if self.connected.is_set():
+            self._on_event("disconnected", reason=str(reason_code))
         self.connected.clear()
 
     def start(self) -> None:

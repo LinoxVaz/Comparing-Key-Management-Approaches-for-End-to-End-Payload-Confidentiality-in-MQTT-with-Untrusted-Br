@@ -27,7 +27,8 @@ services:
       - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    # Official eclipse-mosquitto:2 image, pinned by digest (mosquitto 2.1.4), unmodified.
+    image: eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
     cpus: ${CPUS_MOSQUITTO:-1.0}
     networks: [data-net]
     volumes:

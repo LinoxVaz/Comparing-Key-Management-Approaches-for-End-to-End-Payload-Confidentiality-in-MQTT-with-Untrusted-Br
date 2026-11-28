@@ -27,7 +27,8 @@ class LogicalSubscriber:
         self.received = 0
         qos = cfg.qos
         self.conn = MqttConnection(logical_id, identity_dir,
-                                   on_connect_extra=lambda c: c.subscribe(SUBSCRIPTION, qos=qos))
+                                   on_connect_extra=lambda c: c.subscribe(SUBSCRIPTION, qos=qos),
+                                   on_event=self.log.emit)
         self.conn.client.on_message = self._on_message
 
     def _on_message(self, client, userdata, msg) -> None:
@@ -64,8 +65,8 @@ def run(cfg: RunConfig, container: str, results_dir: Path, identity_root: Path) 
     try:
         timeout = max(1.0, (cfg.t0_ns - time.time_ns()) / 1e9)
         for m in members:
-            if m.conn.connected.wait(timeout=timeout):
-                m.log.emit("connected")
+            m.log.emit("connected" if m.conn.connected.wait(timeout=timeout)
+                       else "connect_timeout")
         end_ns = cfg.t0_ns + int((cfg.duration_s + cfg.drain_s) * 1e9)
         wait_until_wall_ns(end_ns)
     finally:

@@ -53,3 +53,25 @@ def test_scenario_events_validated(tmp_path):
         load_scenario(_write(tmp_path / "bad.yaml", [{"event": "revoke"}]))
     (tmp_path / "empty.yaml").write_text("", encoding="utf-8")
     assert load_scenario(tmp_path / "empty.yaml") == []
+
+
+@pytest.mark.parametrize("bad", ["../x", "a/b", "UPPER", "", "x" * 65, "-lead", "ok" + chr(10)])
+def test_bad_run_id_rejected(bad):
+    with pytest.raises(ValueError, match="run_id"):
+        RunConfig(**{**BASE, "run_id": bad})
+
+
+def test_unknown_cpu_limit_service_rejected():
+    with pytest.raises(ValueError, match="sub_authorized"):
+        RunConfig(**BASE, cpu_limits={"sub_authorized": 2.0})
+
+
+def test_known_services_match_pki_and_compose():
+    from pathlib import Path
+
+    from common.config import KNOWN_SERVICES
+    from pki.init_pki import identities
+
+    assert set(KNOWN_SERVICES) == set(identities(1)) | {"init-pki"}
+    compose = yaml.safe_load((Path(__file__).parents[2] / "docker-compose.yml").read_text())
+    assert set(compose["services"]) <= set(KNOWN_SERVICES)

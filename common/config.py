@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -11,6 +12,13 @@ from common.telemetry import MIN_PAYLOAD_BYTES
 
 APPROACHES = ("tls_only", "gk", "abe", "kas")
 EXPERIMENTS = ("E0", "E1", "S", "E2")
+# Every docker-compose service; cpu_limits keys must be one of these (fairness rule 2).
+KNOWN_SERVICES = (
+    "init-pki", "mosquitto", "registry", "gk-server", "abe-authority", "kas", "publisher",
+    "sub-authorized", "sub-revoked", "sub-unauthorized", "rogue", "archive", "late-joiner",
+)
+# run_id becomes host paths and bind mounts; telemetry.MIN_PAYLOAD_BYTES assumes <= 64 chars.
+RUN_ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 
 
 @dataclass(frozen=True)
@@ -34,6 +42,11 @@ class RunConfig:
     t0_ns: int | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.run_id, str) or not RUN_ID_RE.fullmatch(self.run_id):
+            raise ValueError(f"run_id must match {RUN_ID_RE.pattern}, got {self.run_id!r}")
+        unknown = set(self.cpu_limits) - set(KNOWN_SERVICES)
+        if unknown:
+            raise ValueError(f"cpu_limits has unknown services: {sorted(unknown)}")
         if self.approach not in APPROACHES:
             raise ValueError(f"approach must be one of {APPROACHES}, got {self.approach!r}")
         if self.experiment not in EXPERIMENTS:

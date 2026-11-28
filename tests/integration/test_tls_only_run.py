@@ -76,3 +76,4 @@ def test_metadata_written(finished_run):
     _, results = finished_run
     meta = json.loads((results / "metadata.json").read_text(encoding="utf-8"))
     assert {"host", "docker", "images", "t0_ns", "config"} <= set(meta)
+    assert meta["docker"]["ncpu"] and meta["docker"]["mem_total"]

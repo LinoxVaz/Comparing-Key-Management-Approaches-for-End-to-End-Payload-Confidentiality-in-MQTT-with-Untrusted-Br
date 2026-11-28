@@ -23,6 +23,7 @@ if str(REPO_ROOT) not in sys.path:  # allow `python controller/run_experiment.py
     sys.path.insert(0, str(REPO_ROOT))
 
 from common.config import (  # noqa: E402
+    KNOWN_SERVICES,
     RunConfig,
     config_from_dict,
     dump_config,
@@ -32,10 +33,7 @@ from common.config import (  # noqa: E402
 from controller.stats_sampler import PROJECT_LABEL, SERVICE_LABEL, StatsSampler  # noqa: E402
 
 PROJECT = "ztt"
-COMPOSE_SERVICES = (
-    "init-pki", "mosquitto", "registry", "gk-server", "abe-authority", "kas", "publisher",
-    "sub-authorized", "sub-revoked", "sub-unauthorized", "rogue", "archive", "late-joiner",
-)
+COMPOSE_SERVICES = KNOWN_SERVICES
 EXPERIMENT_PROFILES = {"E0": None, "E1": "e1", "S": "s", "E2": "e2"}
 DEFAULT_CPUS = 1.0
 
@@ -86,7 +84,7 @@ def compose(args: list[str], env: dict[str, str], check: bool = True,
 # One full run
 # ---------------------------------------------------------------------------
 BROKER_SERVICE = "mosquitto"
-IMAGES = ("ztt-app:latest", "eclipse-mosquitto:2")
+IMAGES = ("ztt-app:latest", "eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4")
 
 
 @dataclass
@@ -109,11 +107,19 @@ def _metadata(client, cfg: RunConfig) -> dict:
     return {
         "host": {"platform": platform.platform(), "machine": platform.machine(),
                  "cpu_count": os.cpu_count(), "python": platform.python_version()},
-        "docker": client.version().get("Version"),
+        # On Docker Desktop the containers run in a VM: record what they actually get.
+        "docker": _docker_info(client),
         "images": images,
         "t0_ns": cfg.t0_ns,
         "config": asdict(cfg),
     }
+
+
+def _docker_info(client) -> dict:
+    info = client.info()
+    return {"version": client.version().get("Version"), "ncpu": info.get("NCPU"),
+            "mem_total": info.get("MemTotal"), "kernel": info.get("KernelVersion"),
+            "os": info.get("OperatingSystem"), "cgroup_version": info.get("CgroupVersion")}
 
 
 def _client_containers(client) -> list:
@@ -177,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     fields = {"approach": args.approach, "experiment": args.experiment, **_parse_sets(args.sets)}
-    fields["run_id"] = args.run_id or make_run_id(fields, dt.datetime.now())
+    fields["run_id"] = args.run_id or fields.get("run_id") or make_run_id(fields, dt.datetime.now())
     cfg = config_from_dict(fields)
     scenario = load_scenario(args.scenario) if args.scenario else []
     if args.build:
