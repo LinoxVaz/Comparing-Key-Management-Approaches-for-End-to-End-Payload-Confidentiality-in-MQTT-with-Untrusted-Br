@@ -75,3 +75,24 @@ def test_known_services_match_pki_and_compose():
     assert set(KNOWN_SERVICES) == set(identities(1)) | {"init-pki"}
     compose = yaml.safe_load((Path(__file__).parents[2] / "docker-compose.yml").read_text())
     assert set(compose["services"]) <= set(KNOWN_SERVICES)
+
+
+def test_new_fields_defaults(tmp_path):
+    cfg = load_config(_write(tmp_path / "c.yaml", BASE))
+    assert cfg.replay_window == 1024
+    assert cfg.pending_buffer == 1000
+    assert cfg.key_wait_timeout_s == 10.0
+
+
+@pytest.mark.parametrize("topic", ["telemetry/#", "telemetry/+", "other/s0", "telemetry/a:b",
+                                   "telemetry/", "telemetry"])
+def test_bad_topic_rejected(topic):
+    with pytest.raises(ValueError, match="topic"):
+        RunConfig(**BASE, topic=topic)
+
+
+@pytest.mark.parametrize("field,value", [("replay_window", 0), ("pending_buffer", 0),
+                                         ("key_wait_timeout_s", 0)])
+def test_new_fields_validated(field, value):
+    with pytest.raises(ValueError, match=field):
+        RunConfig(**BASE, **{field: value})

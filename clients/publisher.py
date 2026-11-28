@@ -4,10 +4,11 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from clients.aio import BackgroundLoop
 from clients.mqtt import MqttConnection
 from common.config import RunConfig
 from common.eventlog import EventLog
-from common.pipeline import make_pipeline
+from common.pipeline import RoleContext, make_sender
 from common.schedule import Deadlines, wait_until_wall_ns
 from common.telemetry import build_payload, msg_id_for
 
@@ -17,8 +18,14 @@ ROLE = "publisher"
 def run(cfg: RunConfig, container: str, results_dir: Path, identity_root: Path) -> None:
     log = EventLog(results_dir / f"{container}.jsonl", cfg.run_id, container, ROLE)
     log.start()
-    pipeline = make_pipeline(cfg, ROLE)
-    conn = MqttConnection(container, identity_root / container, on_event=log.emit)
+    identity_dir = identity_root / container
+    sender = make_sender(cfg, RoleContext(container, container, identity_dir, log.emit))
+    provider = getattr(sender, "provider", None)
+    bg = BackgroundLoop()
+    if provider is not None:
+        bg.start()
+        bg.run(provider.start(), timeout=max(5.0, (cfg.t0_ns - time.time_ns()) / 1e9))
+    conn = MqttConnection(container, identity_dir, on_event=log.emit)
     conn.start()
     log.emit("started")
     try:
@@ -26,15 +33,18 @@ def run(cfg: RunConfig, container: str, results_dir: Path, identity_root: Path) 
         # On timeout, publishes queue locally and are sent once connected.
         log.emit("connected" if connected else "connect_timeout")
         wait_until_wall_ns(cfg.t0_ns)
-        infos = _publish_loop(cfg, conn, pipeline, log)
+        infos = _publish_loop(cfg, conn, sender, log)
         unacked = _wait_for_acks(infos, cfg.drain_s)
         log.emit("stopped", published=len(infos), unacked=unacked)
     finally:
         conn.stop()
+        if provider is not None:
+            bg.run(provider.stop(), timeout=5)
+            bg.stop()
         log.close()
 
 
-def _publish_loop(cfg: RunConfig, conn: MqttConnection, pipeline, log: EventLog) -> list:
+def _publish_loop(cfg: RunConfig, conn: MqttConnection, sender, log: EventLog) -> list:
     deadlines = Deadlines(cfg.rate_hz, cfg.duration_s)
     client, topic = conn.client, cfg.topic
     # Anchor the schedule at t0, not at loop entry: a late start skips missed deadlines
@@ -55,7 +65,7 @@ def _publish_loop(cfg: RunConfig, conn: MqttConnection, pipeline, log: EventLog)
             break
         payload = build_payload(cfg.run_id, cfg.seed, k, cfg.payload_bytes)
         ts_ns = time.time_ns()  # before protect: end-to-end latency includes crypto
-        data = pipeline.protect(topic, k, payload)
+        data = sender.protect(topic, k, payload)
         infos.append(client.publish(topic, data, qos=cfg.qos))
         log.emit("published", ts_ns=ts_ns, msg_id=msg_id_for(cfg.seed, k), seq=k, topic=topic,
                  bytes=len(data))

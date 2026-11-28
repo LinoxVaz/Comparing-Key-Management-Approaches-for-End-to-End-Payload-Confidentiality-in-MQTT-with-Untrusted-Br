@@ -7,7 +7,7 @@ Each entry: **decision** — reason. Grouped by phase.
 
 - **Phased delivery P0–P7** (spec milestones, with M2 split into P2a/P2b), one branch and PR per phase, merged only on green CI — see `docs/superpowers/specs/2026-11-28-phased-implementation-design.md`.
 - **CI tiers:** unit tests inside the images on every push; short Docker Compose integration runs on pull requests (from P1). The full 10–30 repetition matrix runs only on the authors' machine, because CI runners are too noisy to measure on.
-- **S3 expected rejection reasons:** modified `seq`/`kid` header → `bad_signature` (both are covered by the signature); message re-signed with the rogue's own CA-issued key → `unknown_publisher`; valid message moved to another topic → `decrypt_failed`; replayed message → `replay`.
+- **S3 expected rejection reasons:** modified `seq`/`kid` header → `bad_signature` (both are covered by the signature); message re-signed with the rogue's own CA-issued key → `unknown_publisher`; replayed message → `replay`. **A valid message moved to another topic** becomes `replay` for any subscriber that already saw the original, because the per-publisher replay check runs before decrypt (spec §7.1 order). The topic binding (AAD) only shows up as `decrypt_failed` for a subscriber that never saw the original. P6 must test topic binding that way (e.g. a fresh receiver, or a moved copy that arrives first), and its S3 table must expect `replay` for live moved copies (finding from the P2a review).
 - **Line endings:** `.gitattributes` forces LF, because files copied into Linux images must not carry CRLF from a Windows checkout.
 
 ## P0 — M0 spike
@@ -61,3 +61,63 @@ Each entry: **decision** — reason. Grouped by phase.
   - `sub-revoked` (P5)
   - `sub-unauthorized` and `rogue` (P6)
   - the `e2` stubs (P6)
+
+## P2a — Envelope, KeyProvider, replay window, pending-key buffer
+
+- **Envelope (`common/envelope.py`):** `Sign1(Encrypt0)`, as in spec §7.1. The subscriber side is split into steps (`open_signed`, `verify`, `open_encrypted`, `decrypt`), so the receiver applies them in the spec's order and maps each failure to its own reason.
+- **Algorithms are pinned.** A Sign1 whose protected `alg` is not EdDSA, or an Encrypt0 that is not A256GCM, is `malformed`, so no algorithm confusion is possible. A missing or ill-typed header, a `seq` outside uint64, a missing kid and a missing or short IV are also `malformed`.
+- **pycose key wrappers are cached by raw key bytes** (cryptography key objects are not hashable). The cost is the same for every approach.
+- **IVs come from OS randomness,** for the same reason as keys (see P1); fairness rule 6 covers experiment choices, not cryptographic nonces.
+- **KeyProvider protocols (`keyproviders/base.py`)** add two methods to spec §6:
+  - `cached(kid)`, a synchronous lookup that decides whether a message decrypts now or waits in the pending-key buffer
+  - `stop()`
+
+  Every approach implements both, so fairness rule 1 holds. The errors are `KeyUnavailable` and `KeyDenied`. `StaticKeyProvider` (pre-loaded keys, optional delay and denials) serves the tests and the future crypto microbenchmark.
+- **Publisher trust (`common/trust.py`).** Subscribers trust only the publisher certificates mounted under `/pki/publishers/<id>/sign.crt` (public material only; wired in P2b). A certificate counts only if it verifies against the CA, its CN equals the directory name (= `publisher_id`), and its key is Ed25519. A rogue with its own CA-issued certificate is therefore `unknown_publisher`, and a rogue claiming `publisher_id=publisher` fails as `bad_signature`.
+- **Receive order and mapping (`common/pipeline.py`, `ProtectedReceiver`):**
+
+  | Step | Reason on failure |
+  |---|---|
+  | decode | `malformed` |
+  | trust lookup | `unknown_publisher` |
+  | verify | `bad_signature` |
+  | replay window | `replay` |
+  | inner decode | `malformed` |
+  | key | `key_denied` / `key_unavailable` |
+  | decrypt | `decrypt_failed` |
+  | telemetry parse | `malformed` |
+
+  - An unexpected exception inside verify counts as `bad_signature`, and inside decrypt as `decrypt_failed`. Anywhere else, a catch-all makes it `malformed` (fail closed).
+  - Every message gets exactly one result.
+- **The replay window is checked only after the signature holds,** so forged messages never move it (`test_bad_signature_does_not_advance_window`). `seq` is marked at the replay check, so a replay of a message still waiting for its key is rejected immediately.
+- **Replay window:** per publisher, of size `replay_window` (default 1024). It accepts each `seq` once if it is newer than the highest seen or unseen within the window, and rejects anything at or below `highest - size`. Memory is bounded.
+- **Pending-key buffer:**
+  - The limit is `pending_buffer` (default 1000) per logical subscriber; overflow is `key_unavailable`.
+  - Each kid gets one `get()` call, however many messages wait for it.
+  - Messages are released in arrival order, each logging `buffered(kid, seq, wait_ns)` and setting `Accepted.wait_ns`.
+  - A wait longer than `key_wait_timeout_s` (default 10), or any provider error, rejects every queued message as `key_unavailable`; `KeyDenied` rejects them as `key_denied`. On shutdown, the queue is rejected and the cancellation propagates.
+- **`Rejected` now carries `seq`, `publisher_id` and `kid`** where they are known, so the S-suite can match each rejection to the message it injected. `accepted` and `rejected` events log those fields too; the canary is never logged.
+- **Key-fetch instrumentation lives in the shared pipeline,** not in providers, so every approach is measured the same way:
+  - `key_requested(kid)`
+  - `key_received(kid, duration_ns)`
+  - `key_denied(kid, duration_ns)`
+  - `key_request_failed(kid, error, duration_ns)`
+
+  Every message leaving the pending buffer logs `buffered(kid, seq, wait_ns, outcome)`, where `outcome` is `released`, `key_denied` or `key_unavailable`, so the wait time of messages rejected after waiting (e.g. sub-revoked in E1) is kept.
+- **No overtaking:** a message whose kid already has a fetch in flight joins that queue even if `cached(kid)` already returns the key (as in a GK push), so release order stays the arrival order.
+- **Provider contract** (`keyproviders/base.py`):
+  - After `get()` returns, `cached(kid)` returns the key until it is evicted.
+  - `get` never blocks the loop and never swallows cancellation.
+  - The `topic` argument is broker-supplied and untrusted; authorization must use the topic inside the kid.
+- **Shutdown:** after `conn.stop()`, the pool yields once so that every handoff paho queued becomes a task before draining. Without that, the last messages would log `received` with no result.
+- **`crypto_op` events:** `encrypt` and `sign` from the publisher; `verify` and `decrypt` from subscribers, with `duration_ns` and `bytes`.
+- **Subscriber pool on asyncio:**
+  - One loop runs the whole pool. Paho's network threads log `received`, then hand the bytes to the loop with `call_soon_threadsafe`.
+  - Members wait for SUBACK (`subscribed` / `subscribe_timeout`) before t0, instead of CONNACK.
+  - A member logs `disconnected` when it disconnects at the end of a run. Analysis must ignore that event at shutdown.
+- **Publisher key provider:** it runs on a `BackgroundLoop` (an asyncio loop on a daemon thread), because GK, KAS and ABE need SSE. The publish loop stays synchronous and calls only the non-blocking `current()`.
+- **Config:**
+  - `replay_window`, `pending_buffer` and `key_wait_timeout_s` added.
+  - `topic` must match `telemetry/<segment>[/<segment>…]`, with no MQTT wildcards and no `:`, which is the kid separator.
+- **kid helpers:** `common/kid.py` provides `make_kid` and `parse_kid` for `"{approach}:{topic}:{key_epoch}:{member_version}"`.
+- **The P0 COSE spike tests are retired;** `tests/unit/test_envelope.py` supersedes them. The ABE spike stays until P4.
