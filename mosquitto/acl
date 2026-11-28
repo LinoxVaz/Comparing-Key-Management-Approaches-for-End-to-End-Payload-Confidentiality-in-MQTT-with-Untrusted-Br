@@ -1,0 +1,2 @@
+# Permissive on purpose (spec §2): access control is cryptographic, not broker-enforced.
+pattern readwrite #
