@@ -43,12 +43,26 @@ def test_ac17_roundtrip(abe):
     assert abe.cpabe.decrypt(abe.pk, ct, key) == msg
 
 
-def test_ac17_unsatisfied_policy_fails(abe):
+def test_ac17_unsatisfied_policy_returns_none_and_prints(abe, capsys):
+    """charm signals an unsatisfied policy by printing and returning None (no exception).
+    P4 maps None to a fail-closed rejection and keeps the print off the hot path."""
     key = abe.cpabe.keygen(abe.pk, abe.msk, ATTRS_V0)
     msg = abe.group.random(GT)
     ct = abe.cpabe.encrypt(abe.pk, msg, POLICY_V1)
-    result = _try_decrypt(abe, ct, key)
-    assert result is None or result is False or result != msg
+    assert abe.cpabe.decrypt(abe.pk, ct, key) is None
+    assert "Policy not satisfied" in capsys.readouterr().out
+
+
+def test_ac17_tampered_wire_policy_yields_wrong_element_silently(abe):
+    """If the policy string carried next to the ciphertext is relaxed, decrypt returns a
+    wrong GT element with no error. P4 must rebuild the policy from the kid's
+    member_version and never trust a policy string from the wire."""
+    key = abe.cpabe.keygen(abe.pk, abe.msk, ATTRS_V0)
+    msg = abe.group.random(GT)
+    ct = abe.cpabe.encrypt(abe.pk, msg, POLICY_V1)
+    ct_bytes = _ct_to_bytes(abe, ct, "(TELEMETRY or MV1)")
+    result = _try_decrypt(abe, _ct_from_bytes(abe, ct_bytes), key)
+    assert result is not None and result != msg
 
 
 def _ct_to_bytes(abe, ct, policy_str: str) -> bytes:

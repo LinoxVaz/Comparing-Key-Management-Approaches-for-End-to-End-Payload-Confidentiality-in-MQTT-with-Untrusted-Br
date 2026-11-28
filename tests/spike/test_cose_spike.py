@@ -25,7 +25,7 @@ from pycose.keys.curves import Ed25519
 from pycose.messages import CoseMessage, Enc0Message, Sign1Message
 
 TOPIC = "telemetry/t1"
-KID = "gk:telemetry/t1:0:0"
+KID_STR = "gk:telemetry/t1:0:0"
 PUBLISHER_ID = "publisher"
 PLAINTEXT = b'{"msg_id":"x","sensor":"s1","value":1.0}'
 
@@ -109,25 +109,34 @@ def _flip_bit(b: bytes, index: int = 0) -> bytes:
 
 def test_sign1_encrypt0_roundtrip(keys):
     aes, sk = keys
-    data = _protect(aes, sk, TOPIC, KID, 7, PLAINTEXT)
+    data = _protect(aes, sk, TOPIC, KID_STR, 7, PLAINTEXT)
     hdr, kid, pt = _unprotect(aes, sk.public_key(), TOPIC, data)
     assert pt == PLAINTEXT
     assert hdr["seq"] == 7
     assert hdr["publisher_id"] == PUBLISHER_ID
     assert isinstance(hdr["ts_ns"], int)
-    assert kid == KID.encode()
+    assert kid == KID_STR.encode()
+
+
+def test_kid_uses_standard_cose_kid_label(keys):
+    """kid must sit under COSE header label 4 so every message is self-describing (§6)."""
+    aes, sk = keys
+    data = _protect(aes, sk, TOPIC, KID_STR, 7, PLAINTEXT)
+    inner = cbor2.loads(cbor2.loads(data).value[2])
+    inner_protected = cbor2.loads(inner.value[0])
+    assert inner_protected[4] == KID_STR.encode()
 
 
 def test_seq_uint64_max_roundtrip(keys):
     aes, sk = keys
-    data = _protect(aes, sk, TOPIC, KID, 2**64 - 1, PLAINTEXT)
+    data = _protect(aes, sk, TOPIC, KID_STR, 2**64 - 1, PLAINTEXT)
     hdr, _, _ = _unprotect(aes, sk.public_key(), TOPIC, data)
     assert hdr["seq"] == 2**64 - 1
 
 
 def test_ciphertext_bitflip_fails_verify(keys):
     aes, sk = keys
-    data = _protect(aes, sk, TOPIC, KID, 1, PLAINTEXT)
+    data = _protect(aes, sk, TOPIC, KID_STR, 1, PLAINTEXT)
 
     def flip_inner_ciphertext(parts):
         inner = cbor2.loads(parts[2])
@@ -141,7 +150,7 @@ def test_ciphertext_bitflip_fails_verify(keys):
 
 def test_signature_bitflip_fails_verify(keys):
     aes, sk = keys
-    data = _protect(aes, sk, TOPIC, KID, 1, PLAINTEXT)
+    data = _protect(aes, sk, TOPIC, KID_STR, 1, PLAINTEXT)
 
     def flip_sig(parts):
         parts[3] = _flip_bit(parts[3])
@@ -152,7 +161,7 @@ def test_signature_bitflip_fails_verify(keys):
 
 def test_protected_header_tamper_fails_verify(keys):
     aes, sk = keys
-    data = _protect(aes, sk, TOPIC, KID, 1, PLAINTEXT)
+    data = _protect(aes, sk, TOPIC, KID_STR, 1, PLAINTEXT)
 
     def bump_seq(parts):
         hdr = cbor2.loads(parts[0])
@@ -166,20 +175,20 @@ def test_protected_header_tamper_fails_verify(keys):
 def test_verify_with_wrong_key_fails(keys):
     aes, sk = keys
     rogue = Ed25519PrivateKey.generate()
-    data = _protect(aes, rogue, TOPIC, KID, 1, PLAINTEXT)
+    data = _protect(aes, rogue, TOPIC, KID_STR, 1, PLAINTEXT)
     with pytest.raises(VerifyFailed):
         _unprotect(aes, sk.public_key(), TOPIC, data)
 
 
 def test_wrong_topic_aad_fails(keys):
     aes, sk = keys
-    data = _protect(aes, sk, TOPIC, KID, 1, PLAINTEXT)
+    data = _protect(aes, sk, TOPIC, KID_STR, 1, PLAINTEXT)
     with pytest.raises(DecryptFailed):
         _unprotect(aes, sk.public_key(), "telemetry/t2", data)
 
 
 def test_wrong_key_fails(keys):
     aes, sk = keys
-    data = _protect(aes, sk, TOPIC, KID, 1, PLAINTEXT)
+    data = _protect(aes, sk, TOPIC, KID_STR, 1, PLAINTEXT)
     with pytest.raises(DecryptFailed):
         _unprotect(os.urandom(32), sk.public_key(), TOPIC, data)
