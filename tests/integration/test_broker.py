@@ -87,9 +87,9 @@ def test_mosquitto_secrets_isolation(broker_stack):
     assert keys == ["/mosquitto/certs/tls.key"]
 
 
-@pytest.mark.parametrize("service", ["registry", "gk-server"])
-def test_services_hold_only_their_own_private_keys(gk_stack, service):
-    env, _ = gk_stack
-    out = compose(["exec", "-T", service, "grep", "-rl", "PRIVATE KEY", "/pki"], env, check=False)
-    found = sorted(l for l in out.stdout.splitlines() if l.strip())
-    assert found == [f"/pki/self/{service}/{n}.key" for n in ("sign", "tls", "wrap")]
+def test_services_hold_only_their_own_private_keys(key_stack):
+    env, services = key_stack
+    for service in services:
+        out = compose(["exec", "-T", service, "grep", "-rl", "PRIVATE KEY", "/pki"], env, check=False)
+        found = sorted(l for l in out.stdout.splitlines() if l.strip())
+        assert found == [f"/pki/self/{service}/{n}.key" for n in ("sign", "tls", "wrap")], service
