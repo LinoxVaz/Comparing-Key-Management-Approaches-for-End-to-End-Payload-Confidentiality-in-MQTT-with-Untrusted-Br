@@ -19,6 +19,8 @@ KNOWN_SERVICES = (
 )
 # run_id becomes host paths and bind mounts; telemetry.MIN_PAYLOAD_BYTES assumes <= 64 chars.
 RUN_ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+# One concrete telemetry topic: no MQTT wildcards, and no ':' (the kid separator).
+TOPIC_RE = re.compile(r"telemetry/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,9 @@ class RunConfig:
     kas_rotate_on_revoke: bool = False
     cpu_limits: dict[str, float] = field(default_factory=dict)
     topic: str = "telemetry/s0"
+    replay_window: int = 1024
+    pending_buffer: int = 1000
+    key_wait_timeout_s: float = 10.0
     t0_ns: int | None = None
 
     def __post_init__(self) -> None:
@@ -57,6 +62,13 @@ class RunConfig:
             )
         if self.qos not in (0, 1, 2):
             raise ValueError(f"qos must be 0, 1 or 2, got {self.qos}")
+        if not isinstance(self.topic, str) or not TOPIC_RE.fullmatch(self.topic):
+            raise ValueError(f"topic must match {TOPIC_RE.pattern}, got {self.topic!r}")
+        for name in ("replay_window", "pending_buffer"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} must be >= 1")
+        if self.key_wait_timeout_s <= 0:
+            raise ValueError("key_wait_timeout_s must be > 0")
         if self.n_subscribers < 1:
             raise ValueError("n_subscribers must be >= 1")
         for name in ("rate_hz", "duration_s", "rotation_period_s"):

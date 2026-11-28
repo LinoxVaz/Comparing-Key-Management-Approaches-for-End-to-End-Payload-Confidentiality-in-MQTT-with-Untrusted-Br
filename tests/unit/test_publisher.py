@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from clients.publisher import _publish_loop, _wait_for_acks
 from common.config import RunConfig
 from common.eventlog import EventLog
-from common.pipeline import PlaintextPipeline
+from common.pipeline import PlaintextSender
 
 
 class FakeInfo:
@@ -45,7 +45,7 @@ def test_late_start_skips_missed_deadlines_relative_to_t0(tmp_path):
     log = EventLog(tmp_path / "p.jsonl", "r1", "publisher", "publisher")
     conn = SimpleNamespace(client=FakeClient())
 
-    _publish_loop(cfg, conn, PlaintextPipeline(), log)
+    _publish_loop(cfg, conn, PlaintextSender(), log)
     finished_ns = time.time_ns()
 
     ev = _events(log)
