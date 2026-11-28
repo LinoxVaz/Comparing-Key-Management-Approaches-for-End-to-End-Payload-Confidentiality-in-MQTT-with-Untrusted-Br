@@ -1,0 +1,55 @@
+import pytest
+import yaml
+
+from common.config import RunConfig, dump_config, load_config, load_scenario
+from common.telemetry import MIN_PAYLOAD_BYTES
+
+
+def _write(path, data):
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return path
+
+
+BASE = {"run_id": "e0-tls_only-x", "approach": "tls_only", "experiment": "E0"}
+
+
+def test_defaults_and_ttl_resolution(tmp_path):
+    cfg = load_config(_write(tmp_path / "c.yaml", BASE))
+    assert cfg.n_subscribers == 5
+    assert cfg.payload_bytes == 256
+    assert cfg.qos == 1
+    assert cfg.warmup_s == 10.0
+    assert cfg.rotation_period_s == 30.0
+    assert cfg.kas_cache_ttl_s == 30.0
+    assert cfg.kas_rotate_on_revoke is False
+    assert cfg.t0_ns is None
+
+
+def test_roundtrip_dump_load(tmp_path):
+    cfg = RunConfig(**BASE, seed=42, rate_hz=20.0, cpu_limits={"publisher": 1.5}, t0_ns=123)
+    dump_config(cfg, tmp_path / "c.yaml")
+    assert load_config(tmp_path / "c.yaml") == cfg
+
+
+def test_unknown_approach_rejected(tmp_path):
+    with pytest.raises(ValueError, match="approach"):
+        load_config(_write(tmp_path / "c.yaml", {**BASE, "approach": "foo"}))
+
+
+def test_unknown_key_rejected(tmp_path):
+    with pytest.raises(ValueError, match="rate"):
+        load_config(_write(tmp_path / "c.yaml", {**BASE, "rate": 5}))
+
+
+def test_payload_bytes_too_small_rejected(tmp_path):
+    with pytest.raises(ValueError, match=str(MIN_PAYLOAD_BYTES)):
+        load_config(_write(tmp_path / "c.yaml", {**BASE, "payload_bytes": 32}))
+
+
+def test_scenario_events_validated(tmp_path):
+    ok = [{"t": 60, "event": "revoke", "subject": "sub-revoked"}]
+    assert load_scenario(_write(tmp_path / "s.yaml", ok)) == ok
+    with pytest.raises(ValueError):
+        load_scenario(_write(tmp_path / "bad.yaml", [{"event": "revoke"}]))
+    (tmp_path / "empty.yaml").write_text("", encoding="utf-8")
+    assert load_scenario(tmp_path / "empty.yaml") == []
