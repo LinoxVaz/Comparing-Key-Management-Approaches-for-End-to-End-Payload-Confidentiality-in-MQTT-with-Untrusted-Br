@@ -72,6 +72,20 @@ services:
       - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
       - ./results/${RUN_ID}:/results
 
+  kas:
+    <<: *service
+    profiles: ["kas"]
+    cpus: ${CPUS_KAS:-1.0}
+    environment:
+      <<: *app-env
+      SERVICE: kas
+      CONTAINER: kas
+    depends_on: [registry]
+    volumes:
+      - ./runs/${RUN_ID}/pki/kas:/pki/self:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./results/${RUN_ID}:/results
+
   publisher:
     <<: *app
     cpus: ${CPUS_PUBLISHER:-1.0}
@@ -84,6 +98,7 @@ services:
       mosquitto: {condition: service_started}
       registry: {condition: service_started}
       gk-server: {condition: service_started, required: false}
+      kas: {condition: service_started, required: false}
     volumes:
       - ./runs/${RUN_ID}/pki/publisher:/pki/self:ro
       - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro
@@ -103,6 +118,7 @@ services:
       mosquitto: {condition: service_started}
       registry: {condition: service_started}
       gk-server: {condition: service_started, required: false}
+      kas: {condition: service_started, required: false}
     volumes:
       - ./runs/${RUN_ID}/pki/sub-authorized:/pki/self:ro
       - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro

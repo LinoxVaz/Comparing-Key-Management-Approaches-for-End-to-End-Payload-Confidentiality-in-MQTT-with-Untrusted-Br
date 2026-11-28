@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import json
 import time
 from pathlib import Path
 from typing import Callable
@@ -20,10 +19,10 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from common.kid import parse_kid
 from common.wrap import unwrap_key
 from keyproviders.base import KeyDenied, KeyUnavailable
+from keyproviders.sse import follow_sse
 
 Emit = Callable[..., None]
 OnKey = Callable[[str, int, bytes], None]
-BACKOFF_MIN_S, BACKOFF_MAX_S = 0.2, 2.0
 
 
 class GkClient:
@@ -48,20 +47,11 @@ class GkClient:
             self._emit("provider_start_timeout", timeout_s=first_key_timeout_s)
 
     async def _run(self) -> None:
-        delay = BACKOFF_MIN_S
-        while True:
-            try:
-                async for event, data in self._client.stream_sse("/keys/stream"):
-                    if event == "key":
-                        await self.handle_event(json.loads(data))
-                        delay = BACKOFF_MIN_S
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                self._emit("stream_error", error=type(exc).__name__)
-            self._emit("stream_reconnect", delay_s=delay)
-            await asyncio.sleep(delay)
-            delay = min(delay * 2, BACKOFF_MAX_S)
+        async def handle(event: str, data: dict) -> None:
+            if event == "key":
+                await self.handle_event(data)
+
+        await follow_sse(self._client, "/keys/stream", handle, self._emit)
 
     def _unwrap(self, kid: str, blob: bytes) -> bytes:
         t = time.perf_counter_ns()

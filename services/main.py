@@ -23,6 +23,9 @@ def main() -> None:
     elif service == "gk-server":
         from services.gk_server.app import build_app
         app = build_app(cfg, identity, log)
+    elif service == "kas":
+        from services.kas.app import build_app
+        app = build_app(cfg, identity, log)
     else:
         raise SystemExit(f"unknown SERVICE {service!r}")
     serve(app, identity)

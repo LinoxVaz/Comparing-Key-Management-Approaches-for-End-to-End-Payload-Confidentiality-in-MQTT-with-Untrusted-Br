@@ -58,6 +58,9 @@ class AuthzTable:
         e = self._entries.get(subject)
         return e is not None and e.valid_at(epoch)
 
+    def entry(self, subject: str) -> Entry | None:
+        return self._entries.get(subject)
+
 
 def create_app(table: AuthzTable, log: EventLog, cn_getter=client_cn) -> FastAPI:
     @asynccontextmanager
@@ -91,6 +94,10 @@ def create_app(table: AuthzTable, log: EventLog, cn_getter=client_cn) -> FastAPI
     @app.get("/authorized")
     async def authorized(request: Request, subject: str, epoch: int):
         cn = _require_key_service(request)
-        return _reply({"authorized": table.is_authorized(subject, epoch)}, cn, "/authorized")
+        ok = table.is_authorized(subject, epoch)
+        e = table.entry(subject) if ok else None
+        body = {"authorized": ok, "role": e.role if e else None,
+                "wrap_pub": e.wrap_pub_pem if e else None}
+        return _reply(body, cn, "/authorized")
 
     return app

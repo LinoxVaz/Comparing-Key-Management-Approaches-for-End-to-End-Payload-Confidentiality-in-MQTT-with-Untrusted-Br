@@ -44,6 +44,7 @@ class RunConfig:
     replay_window: int = 1024
     pending_buffer: int = 1000
     key_wait_timeout_s: float = 10.0
+    denial_backoff_s: float = 1.0
     t0_ns: int | None = None
 
     def __post_init__(self) -> None:
@@ -69,6 +70,8 @@ class RunConfig:
                 raise ValueError(f"{name} must be >= 1")
         if self.key_wait_timeout_s <= 0:
             raise ValueError("key_wait_timeout_s must be > 0")
+        if self.denial_backoff_s < 0:
+            raise ValueError("denial_backoff_s must be >= 0")
         if self.n_subscribers < 1:
             raise ValueError("n_subscribers must be >= 1")
         for name in ("rate_hz", "duration_s", "rotation_period_s"):
