@@ -109,12 +109,33 @@ These were settled in design discussions. Don't reopen them without a strong rea
 
 ## 8. How to run
 
-Requires Docker (Desktop on Windows/macOS).
+Requires Docker (Desktop on Windows/macOS) and Python 3.10+ on the host for the controller.
 
-### Tests (P0)
+### One-time setup
 ```bash
-docker build -f docker/services.Dockerfile --target test -t ztt-services:test .
-docker run --rm ztt-services:test pytest -v
+python -m venv .venv
+# Windows: .venv\Scripts\activate     Linux/macOS: source .venv/bin/activate
+pip install -r requirements/controller.txt pytest==8.3.4
+docker build -f docker/Dockerfile --target app  -t ztt-app:latest .   # first build compiles PBC + charm (several minutes)
+docker build -f docker/Dockerfile --target test -t ztt-app:test .
 ```
-The first build compiles PBC and charm-crypto (several minutes); later builds are cached.
-CI (GitHub Actions) runs the same build and tests on every push.
+
+### Tests
+```bash
+docker run --rm ztt-app:test pytest -v     # unit tests, inside the image
+pytest -m integration tests/integration -v # Docker Compose integration tests, on the host
+```
+CI (GitHub Actions) runs the unit tests on every push, and the integration tests on pull requests and on `main`.
+
+### One run
+```bash
+python controller/run_experiment.py --approach tls_only --experiment E0 \
+    --set duration_s=60 --set n_subscribers=5
+```
+Any config field from `IMPLEMENTATION_SPEC.md` §8 can be overridden with `--set key=value`. Use `--build` to rebuild `ztt-app:latest` first.
+
+The run writes:
+- `runs/<run_id>/`: `config.yaml` (including t0), `scenario.yaml`, the PKI and the broker's data directory.
+- `results/<run_id>/`: one JSONL event log per process (`publisher.jsonl`, `sub-authorized-<logical_id>.jsonl`), `resources.jsonl` (1 Hz `docker stats`), `metadata.json` and `compose.log`.
+
+Approaches implemented so far: `tls_only`.

@@ -26,3 +26,38 @@ Each entry: **decision** — reason. Grouped by phase.
 - **How tampering surfaces in pycose:** a bad signature makes `verify_signature()` return `False`; it does not raise. The envelope must check the return value, and must also treat any exception as a failure. A wrong AES key or wrong external AAD (topic) makes `decrypt()` raise. The P2a envelope maps both to logged rejections.
 - **For P2a:** `CoseMessage.decode` failures, an unexpected message type (not `Sign1Message`/`Enc0Message`) or an unexpected `alg` must all map to `malformed`.
 - **Spike code lives only in `tests/spike/`.** The production envelope (`common/envelope.py`) is built in P2a from these findings.
+
+## P1 — M1: PKI, broker, tls_only baseline
+
+- **One application image (`ztt-app`, `docker/Dockerfile`) for every client and service role**, selected by `ROLE`. It includes charm, because CP-ABE publishers and subscribers need it (P4), not only the authority. This satisfies fairness rule 3 trivially. The base image is pinned to `python:3.12.16-slim-bookworm`.
+- **Per-run files are host bind mounts** under `runs/<run_id>/` (config, scenario, PKI, `mosquitto-data/`); logs go to `results/<run_id>/`. Both are git-ignored. Mounting individual files (never the whole run directory) keeps the PKI out of every container's `/config`.
+- **Identity layout `pki/<container>/<logical_id>/`.** Each container mounts only `pki/<container>` at `/pki/self` (read-only); the pool sees one subdirectory per logical subscriber. The broker mounts only `pki/mosquitto/mosquitto` (`ca.crt`, `tls.crt`, `tls.key`). The CA key lives in `pki/ca-private/`, mounted nowhere. Public material for the registry is in `pki/public/<logical_id>/`. Pinned by `test_mosquitto_secrets_isolation`.
+- **Key types:**
+  - **TLS:** ECDSA P-256, CA-signed; CN = logical id, SAN DNS = container name, EKU server + client.
+  - **Message signing:** Ed25519, with its own CA-issued `sign.crt`, so subscribers verify signatures against a CA certificate (spec §7.1).
+  - **Key wrapping:** X25519.
+  - Validity is 30 days, generated fresh for every run.
+- **PKI file mode 0644:** isolation comes from mount scope, not file modes. The non-root `mosquitto` user must be able to read its own mounted key.
+- **Crypto keys use OS randomness, not the run seed.** Fairness rule 6 governs experiment choices (payload values, msg ids). Seeding key generation would make keys predictable and add nothing to fairness.
+- **`init-pki` sits behind compose profile `init`**, and the controller runs it with `docker compose run --rm init-pki` before `up`, so `up` never regenerates the PKI mid-run.
+- **The controller uses the `docker compose` CLI** (up/run/logs/down), plus the Docker SDK for stats, waits and metadata. It never joins a testbed network, and both networks are `internal: true` with no published ports.
+- **Mosquitto image pinned by digest** (`eclipse-mosquitto:2@sha256:fa12…`, mosquitto 2.1.4; there is no `2.1.4` tag on Docker Hub). It is still the official, unmodified `:2` image, but a re-pull can no longer change the broker in the middle of a repetition matrix. 2.1.4 warns that the bind-mounted ACL is world-readable and not owned by `mosquitto`; future versions may refuse it, which is one more reason to pin.
+- **Mosquitto:** one listener on 8883 with `require_certificate`, `use_identity_as_username` and TLS 1.3; no 1883 listener (pinned by `test_no_plaintext_listener`); ACL `pattern readwrite #`. `max_inflight_messages 1000` and `max_queued_messages 100000` stop broker defaults from throttling QoS 1 traffic.
+- **Config additions to spec §8:**
+  - `drain_s` (default 5): subscribers keep running `drain_s` after the last deadline.
+  - `topic` (default `telemetry/s0`): one telemetry topic; subscribers subscribe to `telemetry/#`.
+- **Publish timing:** deadlines are `t0 + k/rate` from a `perf_counter` anchor taken at t0. A deadline more than one period in the past is skipped and logged as `publish_skipped(seq)`, so a late start never bursts.
+- **`published.ts_ns` is taken after building the payload and before `protect`,** so end-to-end latency includes the protect, verify and decrypt work.
+- **Extra events beyond spec §10.1:** `started`, `connected`, `stopped` (with counts) and `publish_skipped`.
+- **CPU limits:** every service gets `cpus: ${CPUS_<SERVICE>:-1.0}`. The controller sets them from `cpu_limits`, defaulting to 1.0, so limits are identical across approaches.
+- **Run metadata** (`results/<id>/metadata.json`) records host platform, CPU count, Python, image ids, t0 and the full config. It also records Docker's view from `docker info` (`NCPU`, `MemTotal`, kernel, OS, cgroup version). On Docker Desktop that is the VM the containers actually run in, so those are the specs to report. The offset between the host and VM clocks is not recorded yet.
+- **`run_id` must match `[a-z0-9][a-z0-9._-]{0,63}`:** it becomes host paths and bind mounts, and `MIN_PAYLOAD_BYTES` assumes at most 64 characters.
+- **`cpu_limits` keys must be known compose services** (`common.config.KNOWN_SERVICES`, shared with the controller). A typo would otherwise silently fall back to 1.0 and break fairness rule 2. A unit test keeps the list in sync with `pki.identities` and `docker-compose.yml`.
+- **Connection events:** `connect_timeout`, `connect_failed` and `disconnected` are logged. If the publisher is not connected by t0, it keeps publishing into paho's local queue, and those messages are sent after it connects.
+- **Publisher schedule is anchored at t0, not at loop entry.** A late start therefore shows up as `publish_skipped` events, and the run still ends at `t0 + duration_s`.
+- **Open for P6:** spec §9 S1(b) expects the `tls_only` canary in `mosquitto.db`. With clean sessions and no retained telemetry, the broker persists no payloads, so that positive control needs a persistent-session (offline) subscriber or a redefinition. To decide before P6.
+- **Deferred to the phases that use them:**
+  - the registry and key services (P2b–P4)
+  - `sub-revoked` (P5)
+  - `sub-unauthorized` and `rogue` (P6)
+  - the `e2` stubs (P6)
