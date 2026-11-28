@@ -1,0 +1,73 @@
+# Zero-Trust Telemetry testbed. Driven by controller/run_experiment.py, which sets RUN_ID,
+# COMPOSE_PROFILES and CPUS_<SERVICE>. Per-run files live under ./runs/${RUN_ID}/.
+#
+# Secrets isolation: every container mounts ONLY its own identity directory
+# (./runs/${RUN_ID}/pki/<container>) read-only. The broker gets only its server cert/key + CA.
+
+x-app: &app
+  image: ztt-app:latest
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+    target: app
+  command: ["python", "-m", "clients.main"]
+  environment: &app-env
+    CONFIG_PATH: /config/config.yaml
+    SCENARIO_PATH: /config/scenario.yaml
+    RESULTS_DIR: /results
+
+services:
+  init-pki:
+    <<: *app
+    profiles: ["init"]
+    network_mode: none
+    command: ["python", "-m", "pki.init_pki", "--out", "/pki", "--config", "/config/config.yaml"]
+    volumes:
+      - ./runs/${RUN_ID:?RUN_ID is required}/pki:/pki
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    cpus: ${CPUS_MOSQUITTO:-1.0}
+    networks: [data-net]
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./runs/${RUN_ID}/pki/mosquitto/mosquitto:/mosquitto/certs:ro
+      - ./runs/${RUN_ID}/mosquitto-data:/mosquitto/data
+
+  publisher:
+    <<: *app
+    cpus: ${CPUS_PUBLISHER:-1.0}
+    environment:
+      <<: *app-env
+      ROLE: publisher
+      CONTAINER: publisher
+    networks: [data-net, control-net]
+    depends_on: [mosquitto]
+    volumes:
+      - ./runs/${RUN_ID}/pki/publisher:/pki/self:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro
+      - ./results/${RUN_ID}:/results
+
+  sub-authorized:
+    <<: *app
+    cpus: ${CPUS_SUB_AUTHORIZED:-1.0}
+    environment:
+      <<: *app-env
+      ROLE: subscriber
+      CONTAINER: sub-authorized
+    networks: [data-net, control-net]
+    depends_on: [mosquitto]
+    volumes:
+      - ./runs/${RUN_ID}/pki/sub-authorized:/pki/self:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro
+      - ./results/${RUN_ID}:/results
+
+networks:
+  data-net:
+    internal: true
+  control-net:
+    internal: true
