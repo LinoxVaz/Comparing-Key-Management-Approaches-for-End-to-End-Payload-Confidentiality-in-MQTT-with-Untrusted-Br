@@ -1,0 +1,70 @@
+# syntax=docker/dockerfile:1
+# Services image: registry, key services, and the CP-ABE authority.
+# Python version is pinned here and must match every other image (fairness rule 3).
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+
+# ---------------------------------------------------------------------------
+# charm-build: compile PBC and charm-crypto from pinned sources.
+# ---------------------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS charm-build
+
+ARG PBC_VERSION=1.0.0
+# charm-crypto release v0.63 (commit pinned, not the moving tag)
+ARG CHARM_COMMIT=1ff5c05e60b6b19e8d9344620b84bce6c161fe56
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      build-essential flex libfl-dev bison libgmp-dev libssl-dev wget ca-certificates git \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+RUN wget -q https://crypto.stanford.edu/pbc/files/pbc-${PBC_VERSION}.tar.gz \
+ && tar xzf pbc-${PBC_VERSION}.tar.gz \
+ && cd pbc-${PBC_VERSION} \
+ && ./configure --prefix=/usr/local \
+ && make -j"$(nproc)" \
+ && make install \
+ && ldconfig
+
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+
+RUN git clone https://github.com/JHUISI/charm.git \
+ && cd charm \
+ && git checkout ${CHARM_COMMIT} \
+ && ./configure.sh \
+ && pip install --no-cache-dir .
+
+# ---------------------------------------------------------------------------
+# services: runtime image (no compilers).
+# ---------------------------------------------------------------------------
+FROM ${PYTHON_IMAGE} AS services
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgmp10 libssl3 \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=charm-build /usr/local/lib/libpbc* /usr/local/lib/
+RUN ldconfig
+COPY --from=charm-build /opt/venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+COPY requirements/services.txt /tmp/requirements/services.txt
+RUN pip install --no-cache-dir -r /tmp/requirements/services.txt
+
+WORKDIR /app
+
+# ---------------------------------------------------------------------------
+# test: services + pytest + the test tree. CI runs this target.
+# ---------------------------------------------------------------------------
+FROM services AS test
+
+COPY requirements/test.txt /tmp/requirements/test.txt
+RUN pip install --no-cache-dir -r /tmp/requirements/test.txt
+
+COPY pytest.ini /app/
+COPY tests/ /app/tests/
+
+CMD ["pytest", "-v"]
