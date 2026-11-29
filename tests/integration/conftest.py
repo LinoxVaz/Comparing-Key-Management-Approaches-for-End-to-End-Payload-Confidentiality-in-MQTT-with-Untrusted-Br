@@ -65,7 +65,7 @@ def broker_stack(app_image):
         compose(["down", "-v", "--remove-orphans"], env, check=False)
 
 
-KEY_SERVICE = {"gk": "gk-server", "kas": "kas"}
+KEY_SERVICE = {"gk": "gk-server", "kas": "kas", "abe": "abe-authority"}
 
 
 @pytest.fixture(scope="module", params=sorted(KEY_SERVICE))

@@ -86,6 +86,20 @@ services:
       - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
       - ./results/${RUN_ID}:/results
 
+  abe-authority:
+    <<: *service
+    profiles: ["abe"]
+    cpus: ${CPUS_ABE_AUTHORITY:-1.0}
+    environment:
+      <<: *app-env
+      SERVICE: abe-authority
+      CONTAINER: abe-authority
+    depends_on: [registry]
+    volumes:
+      - ./runs/${RUN_ID}/pki/abe-authority:/pki/self:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./results/${RUN_ID}:/results
+
   publisher:
     <<: *app
     cpus: ${CPUS_PUBLISHER:-1.0}
@@ -99,6 +113,7 @@ services:
       registry: {condition: service_started}
       gk-server: {condition: service_started, required: false}
       kas: {condition: service_started, required: false}
+      abe-authority: {condition: service_started, required: false}
     volumes:
       - ./runs/${RUN_ID}/pki/publisher:/pki/self:ro
       - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro
@@ -119,6 +134,7 @@ services:
       registry: {condition: service_started}
       gk-server: {condition: service_started, required: false}
       kas: {condition: service_started, required: false}
+      abe-authority: {condition: service_started, required: false}
     volumes:
       - ./runs/${RUN_ID}/pki/sub-authorized:/pki/self:ro
       - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro

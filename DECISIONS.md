@@ -223,3 +223,56 @@ Each entry: **decision** — reason. Grouped by phase.
   - Every message still gets its own `rejected(key_denied)` result.
 - **KAS emits `epoch_created`, not `rotation_completed`.** KAS has no push, so there is no point at which "every member holds the key". For KAS, "time until the last subscriber holds the new key" is computed in the analysis from the subscribers' `key_received` events.
 - **Cold first KAS request:** each subscriber's first `POST /key` includes its TLS handshake (about 50–60 ms), whereas GK clients connect before t0. It falls inside the default 10 s warm-up; runs with a shorter warm-up must take it into account.
+
+## P4 — CP-ABE (abe)
+
+- **Pairing group MNT224** (user decision, 2026-11-29; it replaces P0's BN254 for ABE). At 1 CPU, AC17 costs:
+
+  | Group | Decrypt | Encrypt |
+  |---|---|---|
+  | BN254 | ~126 ms | ~30 ms |
+  | MNT224 | ~21 ms | ~25 ms |
+
+  SS512 is faster but gives only about 80 bits of security, so it was rejected. With BN254, PBC's slow BN pairing would have dominated the ABE numbers. MNT224 is nominally about 112-bit; security level is not a variable in this study.
+- **Decapsulation runs inline on the subscriber pool's asyncio loop** (user decision), like every other approach's crypto. The N logical subscribers share one container CPU, so after a rotation their decapsulations queue.
+  - Post-rotation latency at larger N therefore includes pool CPU queueing. In a 3-member run, the post-rotation wait was 31–82 ms, against about 23 ms per decapsulation.
+  - The per-subscriber ABE cost is the logged `crypto_op abe_decap`, which times decryption only, not parsing. The report must state this and must not read the pool's queueing as per-client latency.
+- **Two counters:**
+  - `key_epoch` is the publisher's DEK rotation, driven by the shared `run_schedule`, so it has the same timing as GK and KAS.
+  - `member_version` changes only on revocation.
+  - kid = `abe:<topic>:<key_epoch>:<member_version>`.
+- **Encapsulation (`common/abe.py`):** a random GT element is ABE-encrypted under `(TELEMETRY and MV<mv>)`, and the DEK is SHA-256 of the serialized element.
+  - Ciphertexts travel without their parsed policy; the subscriber rebuilds it from the kid's `member_version` (P0: never trust a policy string from the wire).
+  - Charm's own policy check (`util.prune`) runs first, so an unsatisfied policy raises `AbeDenied` (giving `key_denied`) and charm never prints to stdout on the hot path.
+- **ABE objects are serialized as CBOR with group elements stored *uncompressed*** (`common/abe.py` `dumps`/`loads`), not with charm's `objectToBytes`.
+  - charm compresses points, and decompressing one MNT224 G2 element costs about 13 ms. An AC17 ciphertext holds three, so parsing alone took 40–50 ms and had been logged as "decapsulation". This was a P4 review finding.
+  - Uncompressed parsing costs about 0.01 ms. The trade-off is size: the ciphertext is 1450 bytes and a user-key push is 2024 bytes. Both are reported as the ABE key-update bytes.
+  - `abe_decap` now times decryption only, with an `outcome` field (`ok`, `denied` or `error`), so fast policy-check denials do not skew the medians.
+  - User keys and pk are base64-encoded once in JSON. Before, charm's own base64 was wrapped again, which inflated key-update bytes by about 33%.
+- **Key messages are signed:** COSE Sign1 with the publisher's Ed25519 key, `seq = key_epoch`, payload CBOR `{kid, ct}`, and the protected header `type = "key"`. They are retained on `keys/<topic>/<kid>` (QoS 1).
+  - **Domain separation:** telemetry carries no `type` header. `ProtectedReceiver` rejects any non-telemetry Sign1 as `malformed` **before** the replay check, so a key message replayed onto a telemetry topic cannot burn a seq. `open_key_message` requires `type = "key"`.
+  - Subscribers ignore any message on a `keys/` topic that reaches the telemetry callback (for example, a late one after unsubscribe).
+  - They travel through the untrusted broker, so subscribers verify them against the publisher trust store. GK and KAS get the same integrity from mTLS.
+  - A forged, replaced or mismatched message is ignored (`key_message_rejected`) and re-fetched every 0.2 s, bounded by `key_wait_timeout_s`. It is never used to derive a DEK.
+  - Retained key messages accumulate in `mosquitto.db`. They are ciphertext only, which matters for the S1 scan.
+- **The publisher publishes the retained key message before switching to the new kid,** so the key exists on the broker before any telemetry that uses it.
+- **`KeyChannel` (`clients/keychannel.py`):** providers publish and fetch retained key messages on the member's own MQTT connection.
+  - Key topics have their own paho callbacks, so telemetry still arrives only through `on_message`.
+  - Key-message bytes are logged as `ctrl_bytes` (`path = keys/<topic>/<kid>`; out on publish, in on receipt).
+- **Start-up order:** the publisher now connects to MQTT before starting its key provider, for every approach, because ABE publishes its epoch-0 key message before t0.
+- **Public parameters (`GET /params`) are fetched with retry and backoff** (`params_fetch_failed`), because the authority may still be starting. The first integration run failed exactly this way: the publisher never got a key.
+- **Authority (`services/abe_authority`):**
+  - `setup()` runs once at start-up. User keys are generated once per subscriber (`abe_keygen`), and **never on periodic rotation**: a 25 s run with 4 epochs had 3 keygens for 3 subscribers.
+  - Keys are delivered by push over mTLS SSE (`/userkey/stream`), like GK. `/version/stream` tells the publisher the current `member_version`.
+  - `POST /notify/revoked` (registry only) bumps `member_version` once per `notification_id` and issues new keys to every remaining subscriber. The revoked subject is excluded explicitly, even if the registry has not updated its table yet.
+  - Revocation retries user-key re-issue until the registry answers (`issue_failed`), so a bumped `member_version` is never left without keys.
+  - On a new `member_version`, the publisher rotates at once under the new policy.
+  - **A revoked subscriber gets a key-less event** `{member_version, key: null}` on its still-open user-key stream. It then knows the version moved on, uses its newest key, and fails the policy check immediately (`key_denied`): spec S2/E1's "ABE decryption fails for missing attributes". Without this it would wait `key_wait_timeout_s` and end `key_unavailable`, as GK does. The denial backoff then limits further attempts.
+  - The registry side that sends notifications is P5.
+- **Observed E0 behaviour** (10 Hz, N = 3, period 8 s; after the serialization fix):
+  - `abe_encap` ≈ 27 ms per rotation (publisher)
+  - `abe_decap` ≈ 23 ms per member per new kid
+  - `abe_keygen` ≈ 30 ms per user key
+  - the first message after a rotation waits 31–82 ms, depending on the member's place in the pool queue, against about 10 ms for KAS and 0 for GK
+  - max end-to-end latency: 70–95 ms (ABE), about 74 ms (KAS), about 6 ms (GK)
+  - before the fix, ABE showed about 60 ms decap and 150–210 ms waits, two-thirds of which was point decompression

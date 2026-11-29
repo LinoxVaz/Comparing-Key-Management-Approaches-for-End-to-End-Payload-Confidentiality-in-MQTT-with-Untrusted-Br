@@ -76,3 +76,20 @@ def test_message_handed_off_during_stop_still_gets_a_result(tmp_path):
     names = [json.loads(l)["event"] for l in (tmp_path / "sub-authorized-sub-authorized-0.jsonl").read_text().splitlines()]
     assert names.count("received") == 1 and names.count("accepted") == 1
     assert names[-1] == "stopped"
+
+
+def test_key_topic_messages_never_enter_telemetry_pipeline(tmp_path):
+    cfg = RunConfig(run_id="r1", approach="tls_only", experiment="E0")
+    sub = LogicalSubscriber(cfg, "sub-authorized", "sub-authorized-0", tmp_path / "id", tmp_path,
+                            conn_factory=FakeConn)
+
+    async def scenario():
+        sub.bind(asyncio.get_running_loop())
+        await sub.start()
+        sub._on_message(None, None, SimpleNamespace(topic="keys/telemetry/s0/abe:x", payload=b"late"))
+        await asyncio.sleep(0.02)
+        await sub.stop()
+
+    asyncio.run(scenario())
+    names = [json.loads(l)["event"] for l in (tmp_path / "sub-authorized-sub-authorized-0.jsonl").read_text().splitlines()]
+    assert "received" not in names and "rejected" not in names

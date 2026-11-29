@@ -246,3 +246,11 @@ def test_denial_backoff_limits_requests_for_denied_kid(ids):
     assert h.reasons() == ["key_denied"] * 6
     assert provider.get_calls == [KID_A, KID_A]  # once, then once more after the backoff
     assert [r.seq for r in h.results] == [0, 1, 2, 3, 4, 5]
+
+
+def test_key_message_on_telemetry_topic_is_malformed_and_burns_no_seq(ids):
+    from common.abe import sign_key_message
+    h = Harness(ids)
+    key_msg = sign_key_message("abe:telemetry/s0:0:0", b"ct", ids["publisher"], "publisher", 0)
+    run(h.feed(key_msg, msg(ids, 0)))
+    assert h.reasons() == ["malformed", "accepted"]
