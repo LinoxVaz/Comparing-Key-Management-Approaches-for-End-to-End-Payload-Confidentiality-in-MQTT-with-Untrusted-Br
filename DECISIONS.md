@@ -276,3 +276,45 @@ Each entry: **decision** — reason. Grouped by phase.
   - the first message after a rotation waits 31–82 ms, depending on the member's place in the pool queue, against about 10 ms for KAS and 0 for GK
   - max end-to-end latency: 70–95 ms (ABE), about 74 ms (KAS), about 6 ms (GK)
   - before the fix, ABE showed about 60 ms decap and 150–210 ms waits, two-thirds of which was point decompression
+
+## P5 — E1: subscriber revocation
+
+- **The registry applies the scenario** (`scenario.yaml`, mounted read-only) at `t0 + t`:
+  - A `revoke` marks the entry revoked. From then on `/authorized` refuses the subject for every epoch and `/members` leaves it out, i.e. revocation at request time (P3).
+  - It logs `revoked(subject, notification_id, t)`.
+  - **Only after that** does it notify the active key service. The order is pinned by `test_table_updated_before_notify`.
+  - Other event names are logged as `scenario_event_ignored`. Events after `duration_s + drain_s` are logged as `scenario_event_skipped`.
+- **Notifications:** `POST /notify/revoked {subject, notification_id}` to gk-server, kas or abe-authority, according to the approach; tls_only has none. The registry identifies itself by its certificate CN.
+  - `notification_id = "<scenario index>:<subject>"`.
+  - It is retried every 0.5 s with the same id until a 2xx (`notify_failed`, then `notified`).
+  - Every receiver is idempotent per id, so delivery is exactly once.
+- **gk-server `/notify/revoked`:** it rotates immediately (`rotation_started(reason = revocation)`) through the shared `rotate_until_done`. The new epoch's member list comes from the registry, which already excludes the subject. History is kept.
+- **`sub-revoked`** (compose profile `e1`) is the same client image and role as the pool, with one logical id and its own identity directory. It keeps subscribing and trying to decrypt after revocation, as spec §5.2 requires. The registry authorizes it at start-up only in E1.
+- **Scenario input is validated:**
+  - A `revoke` without `subject` fails at load time (`load_scenario`).
+  - A revoke for an unknown or already-revoked subject logs `scenario_event_invalid` and sends **no** notification, so there is no spurious rotation or bump.
+- **The notifier connection is warmed before the first event** (`notifier_warm`): any HTTP answer from the key service opens the mTLS connection, and keep-alive keeps it (P2b). Otherwise the first notification would pay a cold handshake (18–23 ms), inflating every approach's revocation cost.
+- **GK revocation target is chosen under the rotation lock** (`GroupKeyManager.rotate_next`). Before, a revocation that arrived while a periodic rotation was still fetching its member list targeted the same epoch and was silently dropped, leaving the revoked member with the current key for a whole period. It now always gets its own, later epoch, whose member list excludes the subject. Pinned by `test_revocation_during_periodic_rotation_is_not_swallowed`.
+- **ABE streams follow the *issued* member_version** (`issued_version`, set when `issue_all` completes), not the bumped one.
+  - Before, a member that (re)connected during the re-issue window got the revoked member's key-less event and never received its new key.
+  - The publisher's `/version/stream` also announces a version only once every member holds its key.
+- **Revocation cost: definitions for P7**, all measured from the registry's `revoked` event (one shared host clock):
+  - **GK:** the latest `key_update` for the revocation epoch among the publisher and the remaining subscribers. gk-server's `rotation_completed` is the ack-confirmed variant (about 2 ms later).
+  - **ABE:** the latest of the remaining subscribers' `key_update(member_version = new)` and the publisher's `key_update` for its first kid with the new member_version.
+  - **KAS with `rotate_on_revoke = true`:** the publisher's `key_update` for the revocation epoch. Subscribers fetch the new key lazily, on their next message, so no "all members hold it" moment exists. Their on-demand fetch is part of the E0-style post-rotation wait, not of the revocation cost.
+  - **KAS with `rotate_on_revoke = false`:** zero; no key state changes on revocation.
+  - **Key-service CPU:** the sum of `crypto_op` durations in the service log for the revocation (wraps; keygens; DEK generation). The 1 Hz `docker stats` samples are too coarse for events of 17 µs to 100 ms.
+  - **Key-update bytes:** the sum of `ctrl_bytes` between `revoked` and the completion point.
+- **Observed E1 behaviour** (revoke at t = 13.05 s, between two publish ticks; rotation period 10 s; 10 Hz; N = 2; `key_wait_timeout_s = 3`; KAS TTL = period; after the fixes above):
+
+  | Approach | Exposure after `revoked` | Messages still decrypted | Then rejected as | New key state complete after `revoked` |
+  |---|---|---|---|---|
+  | GK | 0 s | 0 | `key_unavailable` | 5.2 ms (all members hold the revocation-epoch key) |
+  | KAS, `rotate_on_revoke = false` | **6.95 s** | **70** | `key_denied` | n/a (no key change); 9 refused requests from the revoked client, held back by the denial backoff |
+  | KAS, `rotate_on_revoke = true` | 0 s | 0 | `key_denied` | 13.1 ms (publisher holds the revocation-epoch key) |
+  | ABE | 0.05 s | 1 | `key_denied` | 99 ms (N new user keys issued and held, publisher re-encapsulated) |
+
+  - The KAS `false` row is the cached-key limitation E1 must show: exposure lasts until the cached key's TTL expires or the epoch ends, whichever comes first (here, the epoch end at t = 20 s). With the default TTL = period, the two coincide; a TTL sweep only shows the TTL effect for TTL < period.
+  - ABE's exposure is its re-issue plus re-encapsulation time: the message decrypted after revocation was published 50 ms after it, before the publisher switched.
+  - GK's revoked subscriber ends as `key_unavailable`, because it waits for a push that never comes; KAS and ABE refuse explicitly. This is a property of each approach, not of the pipeline.
+- **E1 runs from the integration tests are named `e1-*`.** P7 still groups runs by `metadata.json` `config.experiment`, never by name.

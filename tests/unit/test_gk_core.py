@@ -106,3 +106,32 @@ def test_history_retained():
     assert kid0 == "gk:telemetry/s0:0:0"
     assert unwrap_key(blob0, MEMBERS["m0"], "m0", kid0) != unwrap_key(
         m.wrapped_for("m0")[1], MEMBERS["m0"], "m0", m.wrapped_for("m0")[0])
+
+
+def test_revocation_during_periodic_rotation_is_not_swallowed():
+    """A revocation notified while a periodic rotation is still fetching members must create
+    its own, later epoch (the target is chosen under the lock)."""
+    gate = asyncio.Event()
+    revoked = set()
+
+    async def slow_members(epoch):
+        if epoch == 1:
+            await gate.wait()
+        return [m for m in await members_source(epoch) if m["subject"] not in revoked]
+
+    rec = Recorder()
+    m = GroupKeyManager("telemetry/s0", slow_members, rec)
+
+    async def go():
+        await m.rotate(0, "initial")
+        periodic = asyncio.ensure_future(m.rotate(1, "periodic"))
+        await asyncio.sleep(0.01)
+        revoked.add("m2")
+        revocation = asyncio.ensure_future(m.rotate_next("revocation"))
+        await asyncio.sleep(0.01)
+        gate.set()
+        await asyncio.gather(periodic, revocation)
+
+    asyncio.run(go())
+    assert [m.epochs[e]["reason"] for e in sorted(m.epochs)] == ["initial", "periodic", "revocation"]
+    assert m.wrapped_for("m2") is None

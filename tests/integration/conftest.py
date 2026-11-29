@@ -46,8 +46,9 @@ def app_image():
     return "ztt-app:latest"
 
 
-def new_config(suffix: str, approach: str = "tls_only", **overrides) -> RunConfig:
-    fields = {"experiment": "E0", "approach": approach}
+def new_config(suffix: str, approach: str = "tls_only", experiment: str = "E0",
+               **overrides) -> RunConfig:
+    fields = {"experiment": experiment, "approach": approach}
     run_id = f"{make_run_id(fields, dt.datetime.now())}-{suffix}"
     return RunConfig(run_id=run_id, **fields, **overrides)
 

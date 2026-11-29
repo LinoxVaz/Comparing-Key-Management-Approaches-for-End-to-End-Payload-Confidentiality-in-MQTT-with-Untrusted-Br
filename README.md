@@ -144,4 +144,13 @@ Approaches implemented so far: `tls_only`, `gk` (Group Key with periodic rotatio
 python controller/run_experiment.py --approach gk --set duration_s=60 --set rotation_period_s=10
 ```
 
+E1 (revocation) needs a scenario file, for example `scenario-e1.yaml` containing `- {t: 30, event: revoke, subject: sub-revoked}`:
+
+```bash
+python controller/run_experiment.py --approach kas --experiment E1 --scenario scenario-e1.yaml \
+    --set duration_s=60 --set kas_rotate_on_revoke=false
+```
+
+The registry logs `revoked`, the key service logs `revocation_notified`, and `sub-revoked-sub-revoked.jsonl` shows what the revoked subscriber could still decrypt.
+
 A `gk` run also writes `registry.jsonl` and `gk-server.jsonl` (rotations, wrap costs, acks, control-plane bytes); a `kas` run writes `kas.jsonl` (epochs, every key request with its decision and duration, wraps); an `abe` run writes `abe-authority.jsonl` (setup, user-key generation) and the clients log `abe_encap` / `abe_decap`.
