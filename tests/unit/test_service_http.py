@@ -100,3 +100,19 @@ def test_keepalive_outlasts_rotation_and_websockets_disabled(tmp_path):
     assert cfg.ws == "none"
     c = ServiceClient("https://registry:8443", tmp_path / "publisher" / "publisher", lambda e, **f: None)
     assert c._client._transport._pool._keepalive_expiry >= KEEPALIVE_S
+
+
+def test_sse_ctrl_bytes_count_data_only(server):
+    pki, base = server
+    events = []
+
+    async def go():
+        c = _client(pki, "publisher", base, events)
+        try:
+            return [d async for _, d in c.stream_sse("/events")]
+        finally:
+            await c.aclose()
+
+    datas = asyncio.run(go())
+    inbound = [f["bytes"] for e, f in events if e == "ctrl_bytes" and f["direction"] == "in"]
+    assert inbound == [len(d.encode()) for d in datas]

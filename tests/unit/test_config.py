@@ -96,3 +96,9 @@ def test_bad_topic_rejected(topic):
 def test_new_fields_validated(field, value):
     with pytest.raises(ValueError, match=field):
         RunConfig(**BASE, **{field: value})
+
+
+def test_denial_backoff_default_and_validation():
+    assert RunConfig(**BASE).denial_backoff_s == 1.0
+    with pytest.raises(ValueError, match="denial_backoff_s"):
+        RunConfig(**BASE, denial_backoff_s=-1)

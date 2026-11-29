@@ -225,3 +225,24 @@ def test_wait_time_logged_for_messages_rejected_after_waiting(ids):
     assert [e for e, _ in h.events if e == "key_denied"] == ["key_denied"]
     (buf,) = [f for e, f in h.events if e == "buffered"]
     assert buf["outcome"] == "key_denied" and buf["wait_ns"] >= 0.05e9
+
+
+def test_denial_backoff_limits_requests_for_denied_kid(ids):
+    """After key_denied, further messages for that kid are rejected without asking the
+    provider again until denial_backoff_s has passed (shared by every approach)."""
+    provider = StaticKeyProvider(AES, denied={KID_A}, preloaded=False)
+    h = Harness(ids, provider=provider)
+    h.rx._denial_backoff_s = 0.2
+
+    async def scenario():
+        for s in range(5):
+            await h.rx.receive(TOPIC, msg(ids, s))
+            await h.rx.drain()
+        await asyncio.sleep(0.25)
+        await h.rx.receive(TOPIC, msg(ids, 5))
+        await h.rx.drain()
+
+    run(scenario())
+    assert h.reasons() == ["key_denied"] * 6
+    assert provider.get_calls == [KID_A, KID_A]  # once, then once more after the backoff
+    assert [r.seq for r in h.results] == [0, 1, 2, 3, 4, 5]

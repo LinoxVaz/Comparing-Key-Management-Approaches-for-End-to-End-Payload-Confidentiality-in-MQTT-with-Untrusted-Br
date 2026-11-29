@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -22,6 +21,7 @@ from common.eventlog import EventLog
 from common.kid import parse_kid
 from services.gk_server.core import GroupKeyManager
 from services.http import REGISTRY_URL, ServiceClient, client_cn
+from services.rotation import run_schedule
 
 
 def _event(kid: str, epoch: int, blob: bytes) -> dict:
@@ -38,7 +38,7 @@ async def stream_events(manager: GroupKeyManager, cn: str, emit):
             last_sent = epoch
             if w is not None:
                 ev = _event(w[0], epoch, w[1])
-                emit("ctrl_bytes", direction="out", bytes=len(ev["data"]), peer=cn,
+                emit("ctrl_bytes", direction="out", bytes=len(ev["data"].encode()), peer=cn,
                      path="/keys/stream", epoch=epoch)
                 yield ev
         async with manager.changed:
@@ -93,42 +93,11 @@ def create_app(manager: GroupKeyManager, log: EventLog, schedule=None,
         if w is None or w[0] != kid:
             raise HTTPException(status_code=403)
         ev = _event(w[0], epoch, w[1])
-        log.emit("ctrl_bytes", direction="out", bytes=len(ev["data"]), peer=cn,
+        log.emit("ctrl_bytes", direction="out", bytes=len(ev["data"].encode()), peer=cn,
                  path="/keys/{kid}")
         return Response(ev["data"], media_type="application/json")
 
     return app
-
-
-async def _rotate_until_done(manager: GroupKeyManager, epoch: int, reason: str, emit,
-                             retry_s: float) -> None:
-    """Retry a rotation until it succeeds; every failure is logged (never silent)."""
-    while True:
-        try:
-            await manager.rotate(epoch, reason)
-            return
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            emit("rotation_failed", epoch=epoch, reason=reason, error=type(exc).__name__)
-            await asyncio.sleep(retry_s)
-
-
-async def run_schedule(manager: GroupKeyManager, cfg: RunConfig, emit,
-                       retry_s: float = 0.5) -> None:
-    """Epoch 0 at start-up, then one rotation per tick t0 + k*period. Ticks already in the
-    past (after a stall) are skipped and logged, never fired back-to-back."""
-    await _rotate_until_done(manager, 0, "initial", emit, retry_s)
-    period_ns = int(cfg.rotation_period_s * 1e9)
-    k = 1
-    while True:
-        due_ns = cfg.t0_ns + k * period_ns
-        await asyncio.sleep(max(0.0, (due_ns - time.time_ns()) / 1e9))
-        await _rotate_until_done(manager, manager.current_epoch + 1, "periodic", emit, retry_s)
-        next_k = max(k + 1, (time.time_ns() - cfg.t0_ns) // period_ns + 1)
-        if next_k > k + 1:
-            emit("rotation_ticks_skipped", count=next_k - k - 1)
-        k = next_k
 
 
 def build_app(cfg: RunConfig, identity_dir: Path, log: EventLog) -> FastAPI:
@@ -140,6 +109,6 @@ def build_app(cfg: RunConfig, identity_dir: Path, log: EventLog) -> FastAPI:
     manager = GroupKeyManager(cfg.topic, members_source, log.emit)
 
     async def schedule(m: GroupKeyManager) -> None:
-        await run_schedule(m, cfg, log.emit)
+        await run_schedule(m.rotate, lambda: m.current_epoch, cfg, log.emit)
 
     return create_app(manager, log, schedule=schedule)
