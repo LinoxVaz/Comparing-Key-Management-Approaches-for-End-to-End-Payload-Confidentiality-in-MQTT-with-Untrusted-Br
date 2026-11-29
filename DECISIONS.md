@@ -182,3 +182,44 @@ Each entry: **decision** — reason. Grouped by phase.
   - The `(kid, key)` swap is atomic.
   - `BackgroundLoop.stop()` cancels its pending tasks.
   - A provider start failure is logged inside `try`.
+
+## P3 — Key Authorization Service (kas)
+
+- **Shared code, so the approaches differ only by provider (fairness rule 1):**
+  - `services/rotation.py` (`run_schedule`) drives the GK and KAS epochs identically: epoch 0 at start-up, ticks at `t0 + k·period`, logged retries, skipped stale ticks.
+  - `keyproviders/sse.py` (`follow_sse`) is the one reconnect loop, used by the GK clients and the KAS publisher.
+  - `common/pipeline.py` builds the protected sender and receiver through the same helpers for every approach.
+- **`ctrl_bytes` convention (all approaches, both ends):** application payload bytes only, meaning the JSON body of a REST request or response, or the `data` field of an SSE event. TLS, HTTP headers and SSE framing are not counted. This replaces the P2b client-side count of SSE framing bytes.
+- **Registry `/authorized`** now returns `{authorized, role, wrap_pub}` (role and key only when authorized), so the KAS makes exactly one registry call per key request.
+- **KAS endpoints (`services/kas`):**
+  - `GET /epochs/stream` (SSE, publisher only; admission is checked with the registry): the first event is the current `{kid, epoch}`, then one per new epoch.
+  - `POST /key {kid}`: the registry is asked on **every** request, with no authorization cache. The DEK is wrapped to the caller with the same construction as GK (`common/wrap.py`).
+    - every request logs `kas_request(subject, kid, decision, duration_ns)`, where `decision` is `granted`, `denied`, `unknown_kid`, `bad_request` or `authz_error`
+    - a refusal gives 403 and `key_denied(subject, kid)`
+    - an unknown epoch, a foreign topic, a non-kas kid or a malformed kid gives 404; it is not an authorization decision, and the registry is not called
+    - an unreachable registry gives **503** (fail closed); the subscriber maps it to `key_unavailable`
+  - `POST /notify/revoked {subject, notification_id}`, from CN `registry` only:
+    - with `kas_rotate_on_revoke = true`, it starts a new epoch at once (`reason = revocation`), once per `notification_id`, so duplicates never make two epochs
+    - with `false`, it only logs the notification
+    - the registry side that sends these arrives in P5
+- **The KAS wraps on every granted request.** There is no wrap cache, because that would optimise one approach only (spec §14). `crypto_op wrap` count equals granted requests.
+- **KAS publisher:** it is notified over SSE, then fetches the epoch key with `POST /key`. It keeps the previous key until a fetch succeeds, retrying with backoff and logging `key_fetch_failed`. A newer announcement cancels an older in-flight fetch.
+- **KAS subscriber cache:**
+  - Entries are keyed by kid with a TTL of `kas_cache_ttl_s` (default: the epoch length), on a monotonic clock.
+  - An expired entry is evicted on lookup, logging `key_cache_expired(kid)`. The next message then goes through the pending buffer and a fresh, re-authorized request. That is the cached-key effect E1 must show.
+- **Observed E0 behaviour** (10 Hz, N = 3, period 8 s):
+  - The first message of every new KAS epoch waits for the on-demand request: about 7 ms per new kid, 58 ms for the very first request, which includes connection set-up.
+  - Max end-to-end latency is about 61 ms for KAS, against about 4 ms for GK, whose push arrives before the next message.
+  - Median latency is the same (about 2 ms). The approaches differ in the messages right after a rotation, which is where spec §10.3 says to measure.
+  - KAS request handling, registry call included, has a median of about 3.4 ms.
+- **Revocation semantics for P5, fixed now because E1 depends on them:** authorization is decided **at request time**. Once the registry records a revocation, every later authorization check for that subject is refused, for the current epoch and for older ones.
+  - This makes `kas_cache_ttl_s` meaningful, as spec §10.3 requires ("Cached-key effect … across `kas_cache_ttl_s` values").
+  - With `kas_rotate_on_revoke = false`, a revoked KAS subscriber keeps decrypting only while its cached key is still valid, i.e. until the TTL expires or the epoch ends, whichever comes first. Its next request is then refused.
+  - Revoking by `authorized_until_epoch = current` would instead keep granting the current epoch after the TTL and make the TTL irrelevant, so it is not used.
+  - Historical access stays an authorization decision (§11). E2 may later grant specific past epochs explicitly.
+- **Denial backoff in the shared pipeline** (`denial_backoff_s`, default 1 s; the same for every approach):
+  - After `key_denied` for a kid, further messages for that kid are rejected as `key_denied` without asking the key service again until the backoff has passed. Then one new request is made.
+  - Without it, a refused KAS client (sub-revoked in E1, sub-unauthorized in S2) would send one key request and one registry call per message, about 10 per second at 10 Hz. That would dominate the "request count / bytes / CPU at the key service" figures, whereas GK's refused subscriber makes almost none.
+  - Every message still gets its own `rejected(key_denied)` result.
+- **KAS emits `epoch_created`, not `rotation_completed`.** KAS has no push, so there is no point at which "every member holds the key". For KAS, "time until the last subscriber holds the new key" is computed in the analysis from the subscribers' `key_received` events.
+- **Cold first KAS request:** each subscriber's first `POST /key` includes its TLS handshake (about 50–60 ms), whereas GK clients connect before t0. It falls inside the default 10 s warm-up; runs with a shorter warm-up must take it into account.

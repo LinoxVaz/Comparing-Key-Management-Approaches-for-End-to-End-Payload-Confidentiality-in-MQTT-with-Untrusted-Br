@@ -29,6 +29,7 @@ HTTP_PORT = 8443
 KEEPALIVE_S = 600
 REGISTRY_URL = os.environ.get("REGISTRY_URL", f"https://registry:{HTTP_PORT}")
 GK_URL = os.environ.get("GK_URL", f"https://gk-server:{HTTP_PORT}")
+KAS_URL = os.environ.get("KAS_URL", f"https://kas:{HTTP_PORT}")
 
 Emit = Callable[..., None]
 
@@ -104,14 +105,15 @@ class ServiceClient:
     async def stream_sse(self, path: str) -> AsyncIterator[tuple[str, str]]:
         async with self._client.stream("GET", path, headers={"accept": "text/event-stream"}) as r:
             r.raise_for_status()
-            event, data, size = "message", [], 0
+            event, data = "message", []
             async for line in r.aiter_lines():
-                size += len(line) + 1
                 if line == "":
                     if data:
-                        self._ctrl("in", size, path)
-                        yield event, "\n".join(data)
-                    event, data, size = "message", [], 0
+                        payload = "\n".join(data)
+                        # ctrl_bytes convention: application payload (the SSE data field)
+                        self._ctrl("in", len(payload.encode()), path)
+                        yield event, payload
+                    event, data = "message", []
                 elif line.startswith("event:"):
                     event = line[6:].strip()
                 elif line.startswith("data:"):

@@ -54,4 +54,17 @@ def test_members_endpoint_restricted(public, tmp_path):
         assert all("PUBLIC KEY" in m["wrap_pub"] for m in ok.json())
         assert client.get("/members", params={"epoch": 0}, headers={"x-test-cn": "publisher"}).status_code == 403
         auth = client.get("/authorized", params={"subject": "rogue", "epoch": 0}, headers={"x-test-cn": "kas"})
-        assert auth.json() == {"authorized": False}
+        assert auth.json() == {"authorized": False, "role": None, "wrap_pub": None}
+
+
+def test_authorized_returns_role_and_wrap_pub(public, tmp_path):
+    log = EventLog(tmp_path / "registry.jsonl", "r1", "registry", "registry")
+    app = create_app(AuthzTable.from_config(_cfg(), public), log,
+                     cn_getter=lambda request: request.headers.get("x-test-cn"))
+    with TestClient(app) as client:
+        r = client.get("/authorized", params={"subject": "sub-authorized-0", "epoch": 0},
+                       headers={"x-test-cn": "kas"}).json()
+        assert r["authorized"] is True and r["role"] == "subscriber" and "PUBLIC KEY" in r["wrap_pub"]
+        p = client.get("/authorized", params={"subject": "publisher", "epoch": 0},
+                       headers={"x-test-cn": "kas"}).json()
+        assert p["role"] == "publisher"

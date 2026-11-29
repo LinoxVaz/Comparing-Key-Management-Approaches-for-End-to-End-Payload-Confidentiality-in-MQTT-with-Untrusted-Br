@@ -65,18 +65,22 @@ def broker_stack(app_image):
         compose(["down", "-v", "--remove-orphans"], env, check=False)
 
 
-@pytest.fixture(scope="module")
-def gk_stack(app_image):
-    """registry + gk-server running (no clients), for isolation checks."""
+KEY_SERVICE = {"gk": "gk-server", "kas": "kas"}
+
+
+@pytest.fixture(scope="module", params=sorted(KEY_SERVICE))
+def key_stack(request, app_image):
+    """registry + one key service running (no clients), for isolation checks."""
     import time
 
-    cfg = new_config("gkstack", approach="gk", n_subscribers=1)
+    approach = request.param
+    cfg = new_config(f"{approach}stack", approach=approach, n_subscribers=1)
     run_dir = prepare_run(REPO_ROOT, cfg, [])
     env = compose_env(cfg)
     compose(["run", "--rm", "init-pki"], env)
     set_t0(run_dir, time.time_ns() + 3_600 * 10**9)
-    compose(["up", "-d", "--no-build", "registry", "gk-server"], env)
+    compose(["up", "-d", "--no-build", "registry", KEY_SERVICE[approach]], env)
     try:
-        yield env, run_dir
+        yield env, ["registry", KEY_SERVICE[approach]]
     finally:
         compose(["down", "-v", "--remove-orphans"], env, check=False)

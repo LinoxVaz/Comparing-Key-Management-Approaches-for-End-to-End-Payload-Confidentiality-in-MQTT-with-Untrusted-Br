@@ -138,7 +138,7 @@ class _Pending:
 class ProtectedReceiver:
     def __init__(self, provider: SubscriberKeyProvider, trust: PublisherTrust,
                  replay: ReplayGuard, on_result: OnResult, emit: Emit, pending_limit: int,
-                 key_wait_timeout_s: float) -> None:
+                 key_wait_timeout_s: float, denial_backoff_s: float = 1.0) -> None:
         self.provider = provider
         self._trust = trust
         self._replay = replay
@@ -149,6 +149,11 @@ class ProtectedReceiver:
         self._pending: OrderedDict[str, list[_Pending]] = OrderedDict()
         self._pending_count = 0
         self._tasks: set[asyncio.Task] = set()
+        # Denial backoff (shared by every approach): after key_denied for a kid, further
+        # messages for it are rejected without asking the key service again for a while, so a
+        # refused client does not turn into one key request per message.
+        self._denial_backoff_s = denial_backoff_s
+        self._denied_until: dict[str, float] = {}
 
     async def receive(self, topic: str, data: bytes) -> None:
         try:
@@ -184,6 +189,8 @@ class ProtectedReceiver:
         except Malformed:
             return self._on_result(Rejected("malformed", **ids))
 
+        if time.monotonic() < self._denied_until.get(kid, 0.0):
+            return self._on_result(Rejected("key_denied", signed.seq, signed.publisher_id, kid))
         pending = _Pending(topic, signed, kid, enc0, time.perf_counter_ns())
         if kid in self._pending:  # a fetch is in flight: queue behind it, never overtake
             return self._buffer(pending)
@@ -229,6 +236,8 @@ class ProtectedReceiver:
         self._release(kid, key, outcome)
 
     def _release(self, kid: str, key: bytes | None, outcome: str | None) -> None:
+        if outcome == "key_denied":
+            self._denied_until[kid] = time.monotonic() + self._denial_backoff_s
         queue = self._pending.pop(kid, [])
         self._pending_count -= len(queue)
         for item in queue:
@@ -281,19 +290,38 @@ def _first_key_timeout_s(cfg: RunConfig) -> float:
     return max(10.0, (cfg.t0_ns - time.time_ns()) / 1e9 + 5.0)
 
 
+def _protected_sender(ctx: RoleContext, provider) -> ProtectedSender:
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+    sign_key = load_pem_private_key((ctx.identity_dir / "sign.key").read_bytes(), None)
+    return ProtectedSender(provider, sign_key, ctx.logical_id, ctx.emit)
+
+
+def _protected_receiver(cfg: RunConfig, ctx: RoleContext, provider, on_result: OnResult):
+    import os
+
+    trust = PublisherTrust.from_dir(Path(os.environ.get("PUBLISHERS_DIR", PUBLISHERS_DIR_DEFAULT)),
+                                    ctx.identity_dir / "ca.crt")
+    return ProtectedReceiver(provider, trust, ReplayGuard(cfg.replay_window), on_result,
+                             ctx.emit, cfg.pending_buffer, cfg.key_wait_timeout_s,
+                             denial_backoff_s=cfg.denial_backoff_s)
+
+
 def make_sender(cfg: RunConfig, ctx: RoleContext):
+    """Identical envelope, signing and pipeline for every approach; only the provider differs."""
+    timeout = _first_key_timeout_s(cfg)
     if cfg.approach == "tls_only":
         return PlaintextSender()
     if cfg.approach == "gk":
-        from cryptography.hazmat.primitives.serialization import load_pem_private_key
-
         from keyproviders.gk import GkPublisherProvider
         from services.http import GK_URL
-
-        provider = GkPublisherProvider(ctx.logical_id, ctx.identity_dir, GK_URL, ctx.emit,
-                                       first_key_timeout_s=_first_key_timeout_s(cfg))
-        sign_key = load_pem_private_key((ctx.identity_dir / "sign.key").read_bytes(), None)
-        return ProtectedSender(provider, sign_key, ctx.logical_id, ctx.emit)
+        return _protected_sender(ctx, GkPublisherProvider(
+            ctx.logical_id, ctx.identity_dir, GK_URL, ctx.emit, first_key_timeout_s=timeout))
+    if cfg.approach == "kas":
+        from keyproviders.kas import KasPublisherProvider
+        from services.http import KAS_URL
+        return _protected_sender(ctx, KasPublisherProvider(
+            ctx.logical_id, ctx.identity_dir, KAS_URL, ctx.emit, first_key_timeout_s=timeout))
     raise NotImplementedError(f"approach {cfg.approach!r} arrives in a later phase")
 
 
@@ -301,15 +329,15 @@ def make_receiver(cfg: RunConfig, ctx: RoleContext, on_result: OnResult):
     if cfg.approach == "tls_only":
         return PlaintextReceiver(on_result)
     if cfg.approach == "gk":
-        import os
-
         from keyproviders.gk import GkSubscriberProvider
         from services.http import GK_URL
-
-        provider = GkSubscriberProvider(ctx.logical_id, ctx.identity_dir, GK_URL, ctx.emit,
-                                        first_key_timeout_s=_first_key_timeout_s(cfg))
-        trust = PublisherTrust.from_dir(Path(os.environ.get("PUBLISHERS_DIR", PUBLISHERS_DIR_DEFAULT)),
-                                        ctx.identity_dir / "ca.crt")
-        return ProtectedReceiver(provider, trust, ReplayGuard(cfg.replay_window), on_result,
-                                 ctx.emit, cfg.pending_buffer, cfg.key_wait_timeout_s)
+        return _protected_receiver(cfg, ctx, GkSubscriberProvider(
+            ctx.logical_id, ctx.identity_dir, GK_URL, ctx.emit,
+            first_key_timeout_s=_first_key_timeout_s(cfg)), on_result)
+    if cfg.approach == "kas":
+        from keyproviders.kas import KasSubscriberProvider
+        from services.http import KAS_URL
+        return _protected_receiver(cfg, ctx, KasSubscriberProvider(
+            ctx.logical_id, ctx.identity_dir, KAS_URL, ctx.emit,
+            cache_ttl_s=cfg.kas_cache_ttl_s), on_result)
     raise NotImplementedError(f"approach {cfg.approach!r} arrives in a later phase")
