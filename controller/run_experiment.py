@@ -91,6 +91,7 @@ IMAGES = ("ztt-app:latest", "eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6
 class RunResult:
     run_id: str
     exit_codes: dict[str, int] = field(default_factory=dict)
+    security: list[dict] | None = None  # S runs: the rows written to security.csv
 
     @property
     def ok(self) -> bool:
@@ -175,6 +176,13 @@ def run(cfg: RunConfig, scenario: list[dict], repo_root: Path = REPO_ROOT,
         (results_dir / "compose.log").write_text((logs.stdout or "") + (logs.stderr or ""),
                                                  encoding="utf-8")
         compose(["down", "-v", "--remove-orphans"], env, check=False, repo_root=repo_root)
+    if cfg.experiment == "S":  # the broker saved mosquitto.db on its SIGTERM (compose stop)
+        from controller.security import evaluate, scan_db_in_container, write_csv
+
+        db_scan = scan_db_in_container(run_dir, cfg.run_id)
+        result.security = evaluate(results_dir, cfg.approach, cfg.run_id, db_scan,
+                                   n_subscribers=cfg.n_subscribers)
+        write_csv(result.security, results_dir / "security.csv")
     return result
 
 
