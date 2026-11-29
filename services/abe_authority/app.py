@@ -34,7 +34,7 @@ async def userkey_events(authority: Authority, cn: str, emit):
     # for a key that will never come.
     last = -1
     while True:
-        mv = authority.member_version
+        mv = authority.issued_version
         key = authority.user_key(cn)
         if mv > last and (key is not None or authority.ever_issued(cn)):
             last = mv
@@ -45,14 +45,14 @@ async def userkey_events(authority: Authority, cn: str, emit):
             yield {"event": "userkey", "data": data}
         async with authority.changed:
             await authority.changed.wait_for(
-                lambda: authority.member_version > last
+                lambda: authority.issued_version > last
                 and (authority.user_key(cn) is not None or authority.ever_issued(cn)))
 
 
 async def version_events(authority: Authority, cn: str, emit):
     last = -1
     while True:
-        mv = authority.member_version
+        mv = authority.issued_version  # publisher re-encapsulates only once members hold keys
         if mv > last:
             last = mv
             data = json.dumps({"member_version": mv})
@@ -60,7 +60,7 @@ async def version_events(authority: Authority, cn: str, emit):
                  path="/version/stream", member_version=mv)
             yield {"event": "version", "data": data}
         async with authority.changed:
-            await authority.changed.wait_for(lambda: authority.member_version > last)
+            await authority.changed.wait_for(lambda: authority.issued_version > last)
 
 
 def create_app(authority: Authority, log: EventLog, authorize: Authorize, cn_getter=client_cn,

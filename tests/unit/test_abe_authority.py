@@ -141,3 +141,38 @@ def test_revoked_subject_gets_keyless_version_event():
     first, second = asyncio.run(go())
     assert first["member_version"] == 0 and first["key"]
     assert second == {"member_version": 1, "key": None}
+
+
+def test_member_reconnecting_during_reissue_gets_its_new_key():
+    gate = asyncio.Event()
+
+    async def slow(mv):
+        if mv >= 1:
+            await gate.wait()
+        return await members_source(mv)
+
+    a = Authority(slow, Recorder())
+    a.setup()
+    asyncio.run(a.issue_all("initial"))
+
+    async def go():
+        revoke = asyncio.ensure_future(a.revoke("m2", "n1"))
+        await asyncio.sleep(0.01)          # member_version bumped, keys not issued yet
+        gen = userkey_events(a, "m0", lambda e, **f: None)   # m0 (re)connects in the window
+        first = json.loads((await gen.__anext__())["data"])
+        nxt = asyncio.ensure_future(gen.__anext__())
+        await asyncio.sleep(0.01)
+        assert not nxt.done()              # no key-less event during the window
+        gate.set()
+        await revoke
+        second = json.loads((await asyncio.wait_for(nxt, 5))["data"])
+        await gen.aclose()
+        vgen = version_events(a, "publisher", lambda e, **f: None)
+        v = json.loads((await vgen.__anext__())["data"])
+        await vgen.aclose()
+        return first, second, v
+
+    first, second, v = asyncio.run(go())
+    assert first["member_version"] == 0 and first["key"]
+    assert second["member_version"] == 1 and second["key"]
+    assert v == {"member_version": 1}

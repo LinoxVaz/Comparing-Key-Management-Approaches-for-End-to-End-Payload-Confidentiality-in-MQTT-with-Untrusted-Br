@@ -33,36 +33,46 @@ class GroupKeyManager:
 
     async def rotate(self, target_epoch: int, reason: str) -> bool:
         async with self._lock:
-            if target_epoch <= self.current_epoch:
-                return False
-            started_perf_ns = time.perf_counter_ns()
-            self._emit("rotation_started", epoch=target_epoch, reason=reason)
+            return await self._rotate_locked(target_epoch, reason)
+
+    async def rotate_next(self, reason: str) -> bool:
+        """Rotate to current_epoch + 1, with the target read *under the lock*: a revocation
+        that arrives while a periodic rotation is still fetching members gets its own, later
+        epoch (whose member list already excludes the subject) instead of being swallowed."""
+        async with self._lock:
+            return await self._rotate_locked(self.current_epoch + 1, reason)
+
+    async def _rotate_locked(self, target_epoch: int, reason: str) -> bool:
+        if target_epoch <= self.current_epoch:
+            return False
+        started_perf_ns = time.perf_counter_ns()
+        self._emit("rotation_started", epoch=target_epoch, reason=reason)
+        t = time.perf_counter_ns()
+        dek = os.urandom(32)
+        self._emit("crypto_op", op="dek_gen", duration_ns=time.perf_counter_ns() - t, bytes=32)
+
+        members = await self._members_source(target_epoch)
+        kid = make_kid("gk", self.topic, target_epoch, 0)
+        wrapped: dict[str, bytes] = {}
+        wrap_total_ns = 0
+        for m in members:
+            pub = load_pem_public_key(m["wrap_pub"].encode())
             t = time.perf_counter_ns()
-            dek = os.urandom(32)
-            self._emit("crypto_op", op="dek_gen", duration_ns=time.perf_counter_ns() - t, bytes=32)
+            blob = wrap_key(dek, pub, m["subject"], kid)
+            dt = time.perf_counter_ns() - t
+            wrap_total_ns += dt
+            wrapped[m["subject"]] = blob
+            self._emit("crypto_op", op="wrap", duration_ns=dt, bytes=len(blob),
+                       subject=m["subject"], epoch=target_epoch)
+        self._emit("rotation_wrapped", epoch=target_epoch, n=len(wrapped),
+                   duration_ns=wrap_total_ns, bytes=sum(map(len, wrapped.values())))
 
-            members = await self._members_source(target_epoch)
-            kid = make_kid("gk", self.topic, target_epoch, 0)
-            wrapped: dict[str, bytes] = {}
-            wrap_total_ns = 0
-            for m in members:
-                pub = load_pem_public_key(m["wrap_pub"].encode())
-                t = time.perf_counter_ns()
-                blob = wrap_key(dek, pub, m["subject"], kid)
-                dt = time.perf_counter_ns() - t
-                wrap_total_ns += dt
-                wrapped[m["subject"]] = blob
-                self._emit("crypto_op", op="wrap", duration_ns=dt, bytes=len(blob),
-                           subject=m["subject"], epoch=target_epoch)
-            self._emit("rotation_wrapped", epoch=target_epoch, n=len(wrapped),
-                       duration_ns=wrap_total_ns, bytes=sum(map(len, wrapped.values())))
-
-            self.epochs[target_epoch] = {
-                "kid": kid, "dek": dek, "wrapped": wrapped, "members": set(wrapped),
-                "acked": set(), "started_perf_ns": started_perf_ns, "completed": False,
-                "reason": reason,
-            }
-            self.current_epoch = target_epoch
+        self.epochs[target_epoch] = {
+            "kid": kid, "dek": dek, "wrapped": wrapped, "members": set(wrapped),
+            "acked": set(), "started_perf_ns": started_perf_ns, "completed": False,
+            "reason": reason,
+        }
+        self.current_epoch = target_epoch
         async with self.changed:
             self.changed.notify_all()
         return True
