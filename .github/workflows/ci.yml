@@ -50,7 +50,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install controller dependencies
-        run: pip install -r requirements/controller.txt pytest==8.3.4
+        run: pip install -r requirements/controller.txt -r requirements/analysis.txt pytest==8.3.4
 
       - uses: docker/setup-buildx-action@v3
 
