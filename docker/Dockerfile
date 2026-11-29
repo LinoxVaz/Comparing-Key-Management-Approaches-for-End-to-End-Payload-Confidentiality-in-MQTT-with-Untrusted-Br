@@ -61,16 +61,18 @@ COPY pki/ /app/pki/
 COPY clients/ /app/clients/
 COPY keyproviders/ /app/keyproviders/
 COPY services/ /app/services/
+COPY bench/ /app/bench/
 
 # ---------------------------------------------------------------------------
 # test: app + pytest + controller deps + the test tree. CI runs this target.
 # ---------------------------------------------------------------------------
 FROM app AS test
 
-COPY requirements/test.txt requirements/controller.txt /tmp/requirements/
-RUN pip install --no-cache-dir -r /tmp/requirements/test.txt -r /tmp/requirements/controller.txt
+COPY requirements/test.txt requirements/controller.txt requirements/analysis.txt /tmp/requirements/
+RUN pip install --no-cache-dir -r /tmp/requirements/test.txt -r /tmp/requirements/controller.txt -r /tmp/requirements/analysis.txt
 
 COPY controller/ /app/controller/
+COPY analysis/ /app/analysis/
 COPY pytest.ini docker-compose.yml /app/
 COPY tests/ /app/tests/
 

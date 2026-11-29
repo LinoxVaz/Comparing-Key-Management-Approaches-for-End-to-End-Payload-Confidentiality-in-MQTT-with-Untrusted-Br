@@ -24,6 +24,15 @@ def main() -> int:
     elif role == "subscriber":
         from clients import subscriber
         subscriber.run(cfg, container, results_dir, IDENTITY_ROOT)
+    elif role == "rogue":
+        from clients import rogue
+        rogue.run(cfg, container, results_dir, IDENTITY_ROOT)
+    elif role == "stub":  # E2 placeholders (archive, late-joiner): reserved, not implemented
+        from common.eventlog import EventLog
+        log = EventLog(results_dir / f"{container}.jsonl", cfg.run_id, container, role)
+        log.emit("started")
+        log.emit("stopped", reason="e2_not_implemented")
+        log.close()
     else:
         raise SystemExit(f"unknown ROLE {role!r}")
     return 0

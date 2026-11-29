@@ -165,6 +165,67 @@ services:
       - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro
       - ./results/${RUN_ID}:/results
 
+  sub-unauthorized:
+    profiles: ["s"]
+    <<: *app
+    cpus: ${CPUS_SUB_UNAUTHORIZED:-1.0}
+    environment:
+      <<: *app-env
+      ROLE: subscriber
+      CONTAINER: sub-unauthorized
+    networks: [data-net, control-net]
+    depends_on:
+      mosquitto: {condition: service_started}
+      registry: {condition: service_started}
+      gk-server: {condition: service_started, required: false}
+      kas: {condition: service_started, required: false}
+      abe-authority: {condition: service_started, required: false}
+    volumes:
+      - ./runs/${RUN_ID}/pki/sub-unauthorized:/pki/self:ro
+      - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro
+      - ./results/${RUN_ID}:/results
+
+  rogue:
+    <<: *app
+    profiles: ["s"]
+    cpus: ${CPUS_ROGUE:-1.0}
+    environment:
+      <<: *app-env
+      ROLE: rogue
+      CONTAINER: rogue
+    networks: [data-net]   # broker side only: never on control-net
+    depends_on: [mosquitto]
+    volumes:
+      - ./runs/${RUN_ID}/pki/rogue:/pki/self:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./results/${RUN_ID}:/results
+
+  archive:
+    <<: *app
+    profiles: ["e2"]
+    environment:
+      <<: *app-env
+      ROLE: stub
+      CONTAINER: archive
+    network_mode: none
+    volumes:
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./results/${RUN_ID}:/results
+
+  late-joiner:
+    <<: *app
+    profiles: ["e2"]
+    environment:
+      <<: *app-env
+      ROLE: stub
+      CONTAINER: late-joiner
+    network_mode: none
+    volumes:
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./results/${RUN_ID}:/results
+
 networks:
   data-net:
     internal: true

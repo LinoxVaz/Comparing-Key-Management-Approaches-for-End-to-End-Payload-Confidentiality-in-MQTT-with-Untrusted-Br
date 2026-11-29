@@ -318,3 +318,128 @@ Each entry: **decision** — reason. Grouped by phase.
   - ABE's exposure is its re-issue plus re-encapsulation time: the message decrypted after revocation was published 50 ms after it, before the publisher switched.
   - GK's revoked subscriber ends as `key_unavailable`, because it waits for a push that never comes; KAS and ABE refuse explicitly. This is a property of each approach, not of the pipeline.
 - **E1 runs from the integration tests are named `e1-*`.** P7 still groups runs by `metadata.json` `config.experiment`, never by name.
+
+## P6 — Security validation suite (S)
+
+- **Run:** `--experiment S` enables compose profile `s`, which adds `rogue` and `sub-unauthorized`. After the run, the controller writes `results/<run_id>/security.csv` with columns `run_id, approach, test, expected, observed, pass`. `pass` is `pass`, `fail` or `n/a`.
+- **Rogue (`clients/rogue.py`), on data-net only** (never control-net; pinned by a test). It has a CA-issued identity (`pki/rogue`) and no authorization. It has three parts:
+  - **Recorder:** subscribes to `#` and keeps every message it sees, which is the broker's view. At the end it writes them raw to `results/<run_id>/capture/broker-view.bin` (`common/capture.py`, length-prefixed `topic | payload`). The capture lives in a sub-directory, so the "canary never logged" checks never see it.
+  - **Parked session** (user decision, 2026-11-29): before t0, a second client `rogue-store` with `clean_session = False` subscribes to `#` at QoS 1 and disconnects. The broker must then queue every later message for it, and persists them to `mosquitto.db` when it shuts down. That makes S1(b) meaningful: the `tls_only` db holds the plaintext canary, while the protected approaches' dbs hold only ciphertext (and ABE's signed key messages).
+  - **Injector** (`clients/rogue_mutations.py`): after `t0 + max(warmup_s, 3 s)`, it takes distinct captured genuine telemetry messages (seq ≥ 10, so they never collide with ABE key-message seqs) and injects one mutation every 0.5 s, logging `injected(mutation, topic, publisher_id, seq, expected)`.
+- **S3 mutations and expected reasons:**
+
+  | Mutation | Expected reason |
+  |---|---|
+  | `ct_bitflip` | `bad_signature` |
+  | `sig_bitflip` | `bad_signature` |
+  | `seq_modified` (seq = 10¹² + i) | `bad_signature` |
+  | `kid_modified` (inner kid epoch + 1000) | `bad_signature` |
+  | `resigned_rogue` (own key, `publisher_id = rogue`) | `unknown_publisher` |
+  | `forged_as_publisher` (own key, claiming `publisher_id = publisher`) | `bad_signature` |
+  | `moved_topic` (genuine message on `telemetry/s1`) | `replay` |
+  | `replay` | `replay` |
+  | `key_msg_as_telemetry` (abe only) | `malformed` |
+
+  - `moved_topic` is `replay` because every live subscriber already saw the original (P2a). The AES-GCM topic binding is pinned by unit tests (`test_moved_topic_is_decrypt_failed`, `test_each_mutation_yields_expected_reason`).
+  - Every injection has a unique `(publisher_id, seq)`. An `S3_<mutation>` row passes only if **every** pool member logged a `rejected` with that pair and the expected reason.
+  - `S3_no_extra_accepts` fails on any **duplicate or unknown** accepted msg_id, i.e. a forged or replayed acceptance. A genuine message that never arrived is reported as `missing=…`, but it is an availability event, not a security failure; it would otherwise make repetitions flaky.
+  - Each S3 row also requires the logs of exactly `n_subscribers` pool members, all non-empty, so a missing member can never pass vacuously.
+  - `S3_injections` fails a protected run in which no injection happened, so S3 can never pass vacuously.
+- **S1:**
+  - `S1a_capture` counts `CANARY-<run_id>-` in the capture.
+  - `S1b_mosquitto_db` counts it in `mosquitto.db`, read through a short-lived `ztt-app` container with no network, because on Linux the file belongs to the mosquitto uid.
+  - Protected approaches expect 0. `tls_only` expects more than 0, which is the positive control.
+  - **No pass on empty evidence:**
+    - S1a requires the capture to hold at least as many `telemetry/*` records as were published.
+    - S1b requires the rogue's `store_session_parked` event, and a db holding at least as many queued messages as were published. Queued messages are counted by the plaintext CBOR header label `publisher_id` for protected approaches, and by the canary for `tls_only`.
+    - A missing capture or db is a failure.
+  - Only these two files are scanned, never the event logs.
+- **S2 `sub-unauthorized`** (subscriber role, never in the authorization table). It passes when:
+  - it accepts nothing, receives messages, and never receives a key (`key_received` / `key_update` = 0)
+  - it shows **refusal evidence from the key service**, so a run where it simply could not reach the service cannot pass:
+    - gk: `stream_error` with `HTTPStatusError`, from the 403
+    - kas: `key_denied`
+    - abe: `params_fetch_failed` with `HTTPStatusError`, from the 403
+  - every **genuine** message (not an injection) is rejected with the approach's reason: `key_denied` for kas, `key_unavailable` for gk and abe
+
+  Injected messages it also receives may be rejected for their own reasons. The first live runs showed this, so the rule was refined. What happens per approach:
+  - **gk:** the stream gives 403, so it never receives a wrapped key and ends `key_unavailable`.
+  - **kas:** every key request is denied (`key_denied`), held back by the denial backoff.
+  - **abe:** `/params` and the user-key stream give 403, so **no user key is ever issued** and it ends `key_unavailable`. This is the actual meaning of spec S2's "ABE decryption fails for missing attributes" here: it never holds attributes at all.
+  - **tls_only:** `n/a`; it reads plaintext, 200 of 200 accepted, as expected without payload protection.
+  - For gk and abe, `sub-unauthorized` connects to MQTT only after its provider's first-key timeout (about t0 + 5 s), so it sees about 150 of 207 messages and none of the injections. kas starts immediately and sees them all. `received` counts therefore differ by approach; this is harmless for S2.
+- **E2 placeholders** (spec §11): `archive` and `late-joiner` sit in compose profile `e2` with `ROLE = stub` (log `started` / `stopped`, exit 0, no network). They are reserved, not implemented.
+- **Observed `security.csv`** (20 s runs, 10 Hz, N = 2): every row passes for gk, kas and abe.
+  - S1a and S1b: 0 canary hits
+  - S2: refused (gk and abe `key_unavailable`, kas `key_denied`)
+  - S3: all 8 mutations (9 for abe) rejected with the expected reason by every member
+
+  For `tls_only`, S1a and S1b each find 200 canary hits, so the positive control works, and S2/S3 are `n/a`.
+- **Deferred (P6 review):**
+  - S3 correlates by `(publisher_id, seq)`. Six mutations reuse the original's pair, and `key_msg_as_telemetry` reuses `(publisher, key_epoch)`. A QoS 1 redelivery of the original after a reconnect could match a `replay` row. A per-injection payload digest would make the match exact.
+  - The rogue's moved-topic and key-message targets are fixed to `telemetry/s1` and `telemetry/s0` rather than derived from `cfg.topic`.
+  - `evaluate` crashes on a truncated log or capture. P7 must treat a missing `security.csv` as a failed run.
+
+## P7 — Analysis, benchmark, experiment matrix
+
+- **Metrics as implemented** (`analysis/metrics.py`, standard library only):
+  - **Latency:** `published` → `accepted` per pool member, joined on `msg_id`, for messages published after `warmup_s` and up to `duration_s`. Lost messages (published, never accepted by a member) are counted in `lost`, never ignored.
+  - **Rotation moment:** the publisher's `key_update` for every epoch > 0, i.e. its first use of the new key. This is the same reference point for all approaches.
+  - **Post-rotation window:** 2 s after each rotation, cut at the next rotation and at the run end, so no message is counted twice. The figure is the median and P95 of latencies of messages published inside a window.
+  - **Distribution lag:** per new kid, the latest pool member's first `key_update` (push) or `key_received` (on-demand) for that kid, minus the publisher's `key_update`; median over rotations. For on-demand approaches (KAS, ABE) the lag **includes waiting for the first message that uses the kid**, up to 1/rate (at 10 Hz: GK ≈ 1 ms, KAS ≈ 105 ms, ABE ≈ 150 ms). That is real for the approach, but the report must say so.
+  - **Key generation per rotation:**
+    - GK: DEK generation plus the sum of N wraps
+    - KAS: DEK generation; its per-request wraps are reported separately
+    - ABE: encapsulation
+  - **Key-update overhead:** `ctrl_bytes` with `direction = in` (every byte some participant received) in the measured window, divided by the number of rotations.
+  - **E1:** exposure and the revocation-cost definitions of P5. Key-service CPU for a revocation is the sum of its `crypto_op` durations between `revoked` and completion.
+  - **CPU and memory:** mean `cpu_pct` and max `mem_bytes` per container in the measured window. The pool's figures are divided by N (spec §5.3). With 1 Hz sampling, run durations of 60 s or more are needed for stable CPU figures.
+  - **Key costs** count only operations in the measured window and of epochs > 0. Cold epoch 0 is created before t0 and is about 4× slower for GK, so it would otherwise bias any run with few rotations (fairness rule 5).
+  - **Status: a run is `ok` only if it is demonstrably complete** (P7 review finding: damaged runs had been aggregated with wrong values). It must have:
+    - the controller's `result.json` completion marker with every exit code 0
+    - `stopped` as the last event of every client log; logs flush every 2 s, so a killed container leaves a truncated log
+    - exactly `n_subscribers` pool logs
+    - messages published in the measured window
+    - in E1, a `revoked` event, and a `sub-revoked` log that accepted messages before the revocation
+
+    Otherwise the run is `incomplete`, with the reason. An S run with any `fail` row is `failed`.
+  - **Aggregates use `ok` runs only,** but `n_runs_total` and `n_runs_ok` are always reported. Runs the matrix attempted that never wrote metadata appear in `runs.csv` with their matrix status, so nothing disappears silently. Truncated JSONL lines are skipped, not fatal.
+  - **Extra per-run flags:**
+    - `rotations_not_fully_distributed`: rotations that some member never held; they are left out of the lag median but counted
+    - `exposure_censored`: the revoked subscriber's last accepted message was within 1 s of the run end
+  - **GK and ABE revocation completion** use each party's first update and require every remaining pool member, so a reconnect re-push cannot inflate it.
+  - **The distribution-lag reference point is the publisher's `key_update`** (its first use of the new key) for every approach. This supersedes P2b's `rotation_started`-based figure, which only GK has.
+- **Aggregation** (`analysis/analyze.py`):
+  - Runs are grouped by their recorded configuration, never by run-id text. `CONFIG_KEYS` includes warm-up, drain, QoS, key-wait timeout, denial backoff, CPU limits and the revocation time, so runs that differ in any of them never pool.
+  - Statistics are mean, median and 95 % CI (`t(0.975, n−1)·sd/√n`, from a t table; 1.96 above 31 repetitions; no scipy).
+  - Security is summarised as the pass rate per approach × test; `n/a` is counted but not judged.
+- **Plots** (`analysis/plots.py`): the mean over ok runs with 95 % CI per approach (E0, per N) or per mode (E1); figures without data are skipped.
+- **Matrix** (`controller/run_matrix.py`). Defaults were revised after the P7 review:
+  - **E0:** every approach × N ∈ {5, 20, 50} (spec §5.3), 120 s each. With warm-up 10 s and period 30 s that gives **3 rotations** (30, 60, 90 s) per run; the first default gave only one.
+  - **E1:** gk, abe, and kas × {`rotate_on_revoke` false, true} × TTL ∈ {period/2, period} (spec §10.3 cached-key sweep), 90 s, **revoking at 40.05 s**:
+    - That is mid-epoch, so the revoked subscriber has already fetched the current key. The first default, 30.05 s, landed 50 ms after a rotation tick, before the revoked KAS subscriber had fetched the new epoch's key. Its request was refused, and KAS cached-key exposure read **0**: a critical review finding, reproduced.
+    - It falls between 10 Hz publish ticks.
+    - The epoch end (60 s) lies inside the run, so exposure is cut by the TTL or the epoch end, never by the run end. Expected KAS `false` exposure: about 5 s with TTL 15, about 20 s with TTL 30.
+    - `plan` refuses a revocation outside 20–80 % of an epoch, or whose epoch end falls outside the run.
+  - **S:** every approach, 60 s. **N = 5** for E1 and S.
+  - **The crypto microbenchmark runs first** (`--no-bench` to skip).
+  - **Size:** E0 + E1 + S × 10 repetitions is 220 runs, about 8.7 h (E0 5.4 h, E1 2.2 h, S 1.1 h). This is to be confirmed at the pilot.
+  - **Seeds and ids:** repetition r uses seed r. Run ids are deterministic and prefixed (`m` by default), and a matrix resumes and summarises only its own prefix.
+  - **Resume:** a run is skipped only if its status is final (`ok`, or `security_failed`, which is a result and is never retried, so a flaky S failure cannot be hidden by a passing retry) **and** its recorded configuration and scenario equal the planned ones. Changing `--warmup`, `--revoke-at` and so on re-runs.
+  - **A re-run of a run id moves the previous attempt** to `results/_superseded/` and `runs/_superseded/`. Event logs are appended to, so reusing the directory had mixed two runs: found when a re-run smoke matrix produced a 594 s "exposure".
+  - **Before each run** the controller runs `compose down --remove-orphans` over every profile, so a container left by an aborted run cannot compete for CPU. After the run it writes `result.json`.
+  - **Docker health:** if Docker is unreachable, the matrix waits up to 10 min, then stops with status `aborted` rather than burning the remaining runs as errors. Re-running resumes.
+  - **Statuses:** `ok`, `failed` (a client or service exited non-zero), `security_failed`, `error` (exception) and `aborted`, all in `results/summary/<prefix>/matrix_status.csv`.
+- **Benchmark** (`bench/crypto_bench.py`, run inside `ztt-app` with `--cpus 1`):
+  - The **protected pipeline is identical** for gk, kas and abe (about 430 µs per message for protect plus unprotect, against about 4 µs for tls_only). Protected message sizes differ only by the approach name inside the kid. This confirms fairness rule 1; the throughput row therefore says nothing about key management.
+  - Key-management costs at 1 CPU (MNT224):
+
+    | Operation | Cost |
+    |---|---|
+    | GK rotation, N = 5 / N = 20 | 0.44 ms / 1.8 ms |
+    | one KAS wrap | 0.09 ms |
+    | ABE encapsulation | 25 ms |
+    | ABE decapsulation | 22 ms |
+    | ABE keygen | 29 ms |
+    | ABE revocation, N = 5 / N = 20 | 110 ms / 520 ms |
+- **Data collection is a separate, user-started step**, after the whole-project audit and a pilot run (user decision).

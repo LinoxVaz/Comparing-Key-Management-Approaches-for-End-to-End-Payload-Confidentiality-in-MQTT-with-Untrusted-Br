@@ -102,14 +102,14 @@ def seal(aes_key: bytes, kid: str, topic: str, plaintext: bytes, sign_key: Ed255
 
 
 def sign_only(payload: bytes, sign_key: Ed25519PrivateKey, publisher_id: str, seq: int,
-              ts_ns: int, msg_type: str) -> bytes:
+              ts_ns: int, msg_type: str | None = None) -> bytes:
     """A Sign1 with the same protected headers as a telemetry message, for control messages
     that travel through the broker (CP-ABE key messages). Opened with open_signed + verify."""
     if not _is_uint(seq):
         raise ValueError(f"seq must be a uint64, got {seq!r}")
     msg = Sign1Message(
         phdr={Algorithm: EdDSA, HDR_PUBLISHER: publisher_id, HDR_SEQ: seq, HDR_TS: ts_ns,
-              HDR_TYPE: msg_type},
+              **({HDR_TYPE: msg_type} if msg_type is not None else {})},
         payload=payload,
     )
     msg.key = _okp_private(sign_key)

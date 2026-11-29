@@ -35,6 +35,7 @@ from controller.stats_sampler import PROJECT_LABEL, SERVICE_LABEL, StatsSampler 
 PROJECT = "ztt"
 COMPOSE_SERVICES = KNOWN_SERVICES
 EXPERIMENT_PROFILES = {"E0": None, "E1": "e1", "S": "s", "E2": "e2"}
+ALL_PROFILES = ("init", "gk", "kas", "abe", "e1", "s", "e2")
 DEFAULT_CPUS = 1.0
 
 
@@ -42,7 +43,19 @@ def make_run_id(cfg_fields: dict, now: dt.datetime) -> str:
     return f"{cfg_fields['experiment']}-{cfg_fields['approach']}-{now:%Y%m%dT%H%M%S}".lower()
 
 
+def _supersede(path: Path) -> None:
+    """A run id that is run again (resumed matrix, --no-resume) must start with clean logs:
+    event logs are appended to, so reusing the directory would mix two runs. The previous
+    attempt is kept under <parent>/_superseded/<run_id>-<timestamp>/, never deleted."""
+    if path.exists():
+        dest = path.parent / "_superseded" / f"{path.name}-{dt.datetime.now():%Y%m%dT%H%M%S%f}"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        path.rename(dest)
+
+
 def prepare_run(repo_root: Path, cfg: RunConfig, scenario: list[dict]) -> Path:
+    _supersede(Path(repo_root) / "runs" / cfg.run_id)
+    _supersede(Path(repo_root) / "results" / cfg.run_id)
     run_dir = Path(repo_root) / "runs" / cfg.run_id
     for sub in ("pki", "mosquitto-data"):
         (run_dir / sub).mkdir(parents=True, exist_ok=True)
@@ -91,13 +104,14 @@ IMAGES = ("ztt-app:latest", "eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6
 class RunResult:
     run_id: str
     exit_codes: dict[str, int] = field(default_factory=dict)
+    security: list[dict] | None = None  # S runs: the rows written to security.csv
 
     @property
     def ok(self) -> bool:
         return bool(self.exit_codes) and all(code == 0 for code in self.exit_codes.values())
 
 
-def _metadata(client, cfg: RunConfig) -> dict:
+def _metadata(client, cfg: RunConfig, scenario: list[dict] | None = None) -> dict:
     images = {}
     for name in IMAGES:
         try:
@@ -112,6 +126,7 @@ def _metadata(client, cfg: RunConfig) -> dict:
         "images": images,
         "t0_ns": cfg.t0_ns,
         "config": asdict(cfg),
+        "scenario": scenario or [],
     }
 
 
@@ -143,6 +158,11 @@ def run(cfg: RunConfig, scenario: list[dict], repo_root: Path = REPO_ROOT,
     import docker
 
     client = docker.from_env()
+    # A previous run killed mid-way may have left containers (of any profile) running; they
+    # would be sampled and compete for CPU. Remove them before starting.
+    compose(["down", "-v", "--remove-orphans"],
+            {**compose_env(cfg), "COMPOSE_PROFILES": ",".join(ALL_PROFILES)},
+            check=False, repo_root=repo_root)
     run_dir = prepare_run(repo_root, cfg, scenario)
     results_dir = Path(repo_root) / "results" / cfg.run_id
     env = compose_env(cfg)
@@ -151,8 +171,8 @@ def run(cfg: RunConfig, scenario: list[dict], repo_root: Path = REPO_ROOT,
     try:
         compose(["run", "--rm", "init-pki"], env, repo_root=repo_root)
         cfg = set_t0(run_dir, time.time_ns() + int(startup_margin_s * 1e9))
-        (results_dir / "metadata.json").write_text(json.dumps(_metadata(client, cfg), indent=2),
-                                                   encoding="utf-8")
+        (results_dir / "metadata.json").write_text(
+            json.dumps(_metadata(client, cfg, scenario), indent=2), encoding="utf-8")
         compose(["up", "-d", "--no-build"], env, repo_root=repo_root)
         sampler = StatsSampler(client, PROJECT, results_dir / "resources.jsonl")
         sampler.start()
@@ -175,6 +195,17 @@ def run(cfg: RunConfig, scenario: list[dict], repo_root: Path = REPO_ROOT,
         (results_dir / "compose.log").write_text((logs.stdout or "") + (logs.stderr or ""),
                                                  encoding="utf-8")
         compose(["down", "-v", "--remove-orphans"], env, check=False, repo_root=repo_root)
+    if cfg.experiment == "S":  # the broker saved mosquitto.db on its SIGTERM (compose stop)
+        from controller.security import evaluate, scan_db_in_container, write_csv
+
+        db_scan = scan_db_in_container(run_dir, cfg.run_id)
+        result.security = evaluate(results_dir, cfg.approach, cfg.run_id, db_scan,
+                                   n_subscribers=cfg.n_subscribers)
+        write_csv(result.security, results_dir / "security.csv")
+    # Completion marker: the analysis only trusts runs that got here (DECISIONS P7).
+    (results_dir / "result.json").write_text(json.dumps(
+        {"run_id": cfg.run_id, "exit_codes": result.exit_codes, "ok": result.ok,
+         "finished_ns": time.time_ns()}, indent=2), encoding="utf-8")
     return result
 
 
