@@ -47,3 +47,19 @@ def test_compose_env_cpu_limits():
     assert env["CPUS_SUB_AUTHORIZED"] == "2.0"
     assert env["CPUS_PUBLISHER"] == "1.0"
     assert env["CPUS_MOSQUITTO"] == "1.0"
+
+
+def test_rerunning_a_run_id_starts_clean_and_keeps_the_old_attempt(tmp_path):
+    cfg = _cfg()
+    prepare_run(tmp_path, cfg, [])
+    old_log = tmp_path / "results" / cfg.run_id / "publisher.jsonl"
+    old_log.write_text('{"event": "published"}\n')
+    (tmp_path / "runs" / cfg.run_id / "pki" / "marker").write_text("old")
+
+    prepare_run(tmp_path, cfg, [])
+
+    assert not old_log.exists()                                  # no appending to old logs
+    assert not (tmp_path / "runs" / cfg.run_id / "pki" / "marker").exists()
+    kept = list((tmp_path / "results" / "_superseded").glob(f"{cfg.run_id}-*/publisher.jsonl"))
+    assert len(kept) == 1 and kept[0].read_text() == '{"event": "published"}\n'
+    assert list((tmp_path / "runs" / "_superseded").glob(f"{cfg.run_id}-*"))

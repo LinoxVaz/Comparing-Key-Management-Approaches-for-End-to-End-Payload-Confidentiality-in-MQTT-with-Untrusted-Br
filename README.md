@@ -115,7 +115,7 @@ Requires Docker (Desktop on Windows/macOS) and Python 3.10+ on the host for the 
 ```bash
 python -m venv .venv
 # Windows: .venv\Scripts\activate     Linux/macOS: source .venv/bin/activate
-pip install -r requirements/controller.txt pytest==8.3.4
+pip install -r requirements/controller.txt -r requirements/analysis.txt pytest==8.3.4
 docker build -f docker/Dockerfile --target app  -t ztt-app:latest .   # first build compiles PBC + charm (several minutes)
 docker build -f docker/Dockerfile --target test -t ztt-app:test .
 ```
@@ -153,4 +153,44 @@ python controller/run_experiment.py --approach kas --experiment E1 --scenario sc
 
 The registry logs `revoked`, the key service logs `revocation_notified`, and `sub-revoked-sub-revoked.jsonl` shows what the revoked subscriber could still decrypt.
 
+Security suite (S): `python controller/run_experiment.py --approach gk --experiment S --set duration_s=20` adds the `rogue` (broker-view recorder, parked persistent session, message injector) and `sub-unauthorized`, and writes `results/<run_id>/security.csv` (S1 canary scans of the broker view and `mosquitto.db`, S2 unauthorized subscriber, S3 one row per injected mutation). Run it with `--approach tls_only` for the S1 positive control.
+
 A `gk` run also writes `registry.jsonl` and `gk-server.jsonl` (rotations, wrap costs, acks, control-plane bytes); a `kas` run writes `kas.jsonl` (epochs, every key request with its decision and duration, wraps); an `abe` run writes `abe-authority.jsonl` (setup, user-key generation) and the clients log `abe_encap` / `abe_decap`.
+
+### The experiment matrix (data collection)
+```bash
+python controller/run_matrix.py --experiments E0 E1 S --reps 10 --dry-run   # plan and estimated time (220 runs, ~8.7 h)
+python controller/run_matrix.py --experiments E0 E1 S --reps 10             # run it, unattended (benchmark first)
+python controller/run_matrix.py --experiments E0 E1 S --reps 2 --prefix pilot --n 5  # a short pilot, kept separate
+```
+- **What runs (defaults):**
+  - E0: every approach × N ∈ {5, 20, 50}, 120 s
+  - E1: gk, abe, and kas with `rotate_on_revoke` false and true × TTL ∈ {15, 30} s, 90 s, revoking `sub-revoked` mid-epoch at 40.05 s
+  - S: every approach, 60 s
+
+  Rate, rotation period, warm-up and CPU limits are identical across approaches.
+- **Repetitions and resuming:** repetition `r` uses seed `r`. Run ids are deterministic (`m-e0-gk-n5-r03`), so an interrupted matrix **resumes**: finished runs with an unchanged configuration are skipped. A failing run is recorded and the matrix continues. If Docker becomes unreachable, the matrix waits up to 10 min and then stops; run the same command again to resume.
+- **Status:** `results/summary/m/matrix_status.csv` (use `--prefix` for a separate matrix, e.g. a pilot).
+- **Results** (`results/summary/m/`), written at the end:
+  - `runs.csv`: one row of metrics per run, with `status` `ok`, `failed` or `incomplete`
+  - `e0_summary.csv`, `e1_summary.csv`: mean, median and 95 % CI per configuration over ok runs
+  - `security_summary.csv`: S pass rate per approach × test
+  - `bench_summary.csv` with `--bench`
+  - `plots/*.png`
+- **Re-analysing** without re-running: `python analysis/analyze.py --prefix m`.
+- **Crypto microbenchmark** on its own: `docker run --rm -v "$PWD/results/bench:/results/bench" --entrypoint python ztt-app:latest -m bench.crypto_bench`.
+
+### Adding a key-management approach
+The payload pipeline never changes (fairness rule 1); an approach is a key service plus a pair of key providers.
+1. **Providers:** implement `PublisherKeyProvider` (`start`, non-blocking `current(topic) -> (kid, key)`, `stop`) and `SubscriberKeyProvider` (`start`, `cached(kid)`, `get(kid, topic)` raising `KeyUnavailable`/`KeyDenied`, `stop`) in `keyproviders/<name>.py`. Follow the contract in `keyproviders/base.py`:
+   - `cached` must return a key after `get` has succeeded
+   - the `topic` argument is untrusted; authorize on the kid
+   - `get` must never block the event loop
+2. **Key service:** if one is needed, add `services/<name>/` (a FastAPI app built with `services.http`; the caller is `client_cn(request)`), a branch in `services/main.py`, and a compose service with its own profile on `control-net` only, mounting only its own identity.
+   - Reuse `services.rotation.run_schedule` for periodic epochs.
+   - Accept `POST /notify/revoked` from the registry, idempotent per `notification_id`.
+3. **Wiring:**
+   - Add the name to `APPROACHES` in `common/config.py`, `KEY_SERVICE_URL` in `services/registry/app.py`, and the factories in `common/pipeline.py` (`make_sender` / `make_receiver`).
+   - Add the service to `KNOWN_SERVICES` and `pki/init_pki.py`.
+   - Add the approach to `APPROACHES` in `controller/run_matrix.py`.
+4. **Measurement and tests:** log costs as `crypto_op(op, duration_ns, bytes)` and control traffic as `ctrl_bytes`. If its revocation completion differs, extend `analysis/metrics.py`. Add provider unit tests and an integration run like `tests/integration/test_kas_run.py`.
