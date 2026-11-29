@@ -30,6 +30,7 @@ KEEPALIVE_S = 600
 REGISTRY_URL = os.environ.get("REGISTRY_URL", f"https://registry:{HTTP_PORT}")
 GK_URL = os.environ.get("GK_URL", f"https://gk-server:{HTTP_PORT}")
 KAS_URL = os.environ.get("KAS_URL", f"https://kas:{HTTP_PORT}")
+ABE_URL = os.environ.get("ABE_URL", f"https://abe-authority:{HTTP_PORT}")
 
 Emit = Callable[..., None]
 
