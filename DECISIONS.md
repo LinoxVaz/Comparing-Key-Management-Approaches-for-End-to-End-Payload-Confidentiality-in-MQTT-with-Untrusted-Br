@@ -318,3 +318,64 @@ Each entry: **decision** — reason. Grouped by phase.
   - ABE's exposure is its re-issue plus re-encapsulation time: the message decrypted after revocation was published 50 ms after it, before the publisher switched.
   - GK's revoked subscriber ends as `key_unavailable`, because it waits for a push that never comes; KAS and ABE refuse explicitly. This is a property of each approach, not of the pipeline.
 - **E1 runs from the integration tests are named `e1-*`.** P7 still groups runs by `metadata.json` `config.experiment`, never by name.
+
+## P6 — Security validation suite (S)
+
+- **Run:** `--experiment S` enables compose profile `s`, which adds `rogue` and `sub-unauthorized`. After the run, the controller writes `results/<run_id>/security.csv` with columns `run_id, approach, test, expected, observed, pass`. `pass` is `pass`, `fail` or `n/a`.
+- **Rogue (`clients/rogue.py`), on data-net only** (never control-net; pinned by a test). It has a CA-issued identity (`pki/rogue`) and no authorization. It has three parts:
+  - **Recorder:** subscribes to `#` and keeps every message it sees, which is the broker's view. At the end it writes them raw to `results/<run_id>/capture/broker-view.bin` (`common/capture.py`, length-prefixed `topic | payload`). The capture lives in a sub-directory, so the "canary never logged" checks never see it.
+  - **Parked session** (user decision, 2026-11-29): before t0, a second client `rogue-store` with `clean_session = False` subscribes to `#` at QoS 1 and disconnects. The broker must then queue every later message for it, and persists them to `mosquitto.db` when it shuts down. That makes S1(b) meaningful: the `tls_only` db holds the plaintext canary, while the protected approaches' dbs hold only ciphertext (and ABE's signed key messages).
+  - **Injector** (`clients/rogue_mutations.py`): after `t0 + max(warmup_s, 3 s)`, it takes distinct captured genuine telemetry messages (seq ≥ 10, so they never collide with ABE key-message seqs) and injects one mutation every 0.5 s, logging `injected(mutation, topic, publisher_id, seq, expected)`.
+- **S3 mutations and expected reasons:**
+
+  | Mutation | Expected reason |
+  |---|---|
+  | `ct_bitflip` | `bad_signature` |
+  | `sig_bitflip` | `bad_signature` |
+  | `seq_modified` (seq = 10¹² + i) | `bad_signature` |
+  | `kid_modified` (inner kid epoch + 1000) | `bad_signature` |
+  | `resigned_rogue` (own key, `publisher_id = rogue`) | `unknown_publisher` |
+  | `forged_as_publisher` (own key, claiming `publisher_id = publisher`) | `bad_signature` |
+  | `moved_topic` (genuine message on `telemetry/s1`) | `replay` |
+  | `replay` | `replay` |
+  | `key_msg_as_telemetry` (abe only) | `malformed` |
+
+  - `moved_topic` is `replay` because every live subscriber already saw the original (P2a). The AES-GCM topic binding is pinned by unit tests (`test_moved_topic_is_decrypt_failed`, `test_each_mutation_yields_expected_reason`).
+  - Every injection has a unique `(publisher_id, seq)`. An `S3_<mutation>` row passes only if **every** pool member logged a `rejected` with that pair and the expected reason.
+  - `S3_no_extra_accepts` fails on any **duplicate or unknown** accepted msg_id, i.e. a forged or replayed acceptance. A genuine message that never arrived is reported as `missing=…`, but it is an availability event, not a security failure; it would otherwise make repetitions flaky.
+  - Each S3 row also requires the logs of exactly `n_subscribers` pool members, all non-empty, so a missing member can never pass vacuously.
+  - `S3_injections` fails a protected run in which no injection happened, so S3 can never pass vacuously.
+- **S1:**
+  - `S1a_capture` counts `CANARY-<run_id>-` in the capture.
+  - `S1b_mosquitto_db` counts it in `mosquitto.db`, read through a short-lived `ztt-app` container with no network, because on Linux the file belongs to the mosquitto uid.
+  - Protected approaches expect 0. `tls_only` expects more than 0, which is the positive control.
+  - **No pass on empty evidence:**
+    - S1a requires the capture to hold at least as many `telemetry/*` records as were published.
+    - S1b requires the rogue's `store_session_parked` event, and a db holding at least as many queued messages as were published. Queued messages are counted by the plaintext CBOR header label `publisher_id` for protected approaches, and by the canary for `tls_only`.
+    - A missing capture or db is a failure.
+  - Only these two files are scanned, never the event logs.
+- **S2 `sub-unauthorized`** (subscriber role, never in the authorization table). It passes when:
+  - it accepts nothing, receives messages, and never receives a key (`key_received` / `key_update` = 0)
+  - it shows **refusal evidence from the key service**, so a run where it simply could not reach the service cannot pass:
+    - gk: `stream_error` with `HTTPStatusError`, from the 403
+    - kas: `key_denied`
+    - abe: `params_fetch_failed` with `HTTPStatusError`, from the 403
+  - every **genuine** message (not an injection) is rejected with the approach's reason: `key_denied` for kas, `key_unavailable` for gk and abe
+
+  Injected messages it also receives may be rejected for their own reasons. The first live runs showed this, so the rule was refined. What happens per approach:
+  - **gk:** the stream gives 403, so it never receives a wrapped key and ends `key_unavailable`.
+  - **kas:** every key request is denied (`key_denied`), held back by the denial backoff.
+  - **abe:** `/params` and the user-key stream give 403, so **no user key is ever issued** and it ends `key_unavailable`. This is the actual meaning of spec S2's "ABE decryption fails for missing attributes" here: it never holds attributes at all.
+  - **tls_only:** `n/a`; it reads plaintext, 200 of 200 accepted, as expected without payload protection.
+  - For gk and abe, `sub-unauthorized` connects to MQTT only after its provider's first-key timeout (about t0 + 5 s), so it sees about 150 of 207 messages and none of the injections. kas starts immediately and sees them all. `received` counts therefore differ by approach; this is harmless for S2.
+- **E2 placeholders** (spec §11): `archive` and `late-joiner` sit in compose profile `e2` with `ROLE = stub` (log `started` / `stopped`, exit 0, no network). They are reserved, not implemented.
+- **Observed `security.csv`** (20 s runs, 10 Hz, N = 2): every row passes for gk, kas and abe.
+  - S1a and S1b: 0 canary hits
+  - S2: refused (gk and abe `key_unavailable`, kas `key_denied`)
+  - S3: all 8 mutations (9 for abe) rejected with the expected reason by every member
+
+  For `tls_only`, S1a and S1b each find 200 canary hits, so the positive control works, and S2/S3 are `n/a`.
+- **Deferred (P6 review):**
+  - S3 correlates by `(publisher_id, seq)`. Six mutations reuse the original's pair, and `key_msg_as_telemetry` reuses `(publisher, key_epoch)`. A QoS 1 redelivery of the original after a reconnect could match a `replay` row. A per-injection payload digest would make the match exact.
+  - The rogue's moved-topic and key-message targets are fixed to `telemetry/s1` and `telemetry/s0` rather than derived from `cfg.topic`.
+  - `evaluate` crashes on a truncated log or capture. P7 must treat a missing `security.csv` as a failed run.

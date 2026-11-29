@@ -153,4 +153,6 @@ python controller/run_experiment.py --approach kas --experiment E1 --scenario sc
 
 The registry logs `revoked`, the key service logs `revocation_notified`, and `sub-revoked-sub-revoked.jsonl` shows what the revoked subscriber could still decrypt.
 
+Security suite (S): `python controller/run_experiment.py --approach gk --experiment S --set duration_s=20` adds the `rogue` (broker-view recorder, parked persistent session, message injector) and `sub-unauthorized`, and writes `results/<run_id>/security.csv` (S1 canary scans of the broker view and `mosquitto.db`, S2 unauthorized subscriber, S3 one row per injected mutation). Run it with `--approach tls_only` for the S1 positive control.
+
 A `gk` run also writes `registry.jsonl` and `gk-server.jsonl` (rotations, wrap costs, acks, control-plane bytes); a `kas` run writes `kas.jsonl` (epochs, every key request with its decision and duration, wraps); an `abe` run writes `abe-authority.jsonl` (setup, user-key generation) and the clients log `abe_encap` / `abe_decap`.
