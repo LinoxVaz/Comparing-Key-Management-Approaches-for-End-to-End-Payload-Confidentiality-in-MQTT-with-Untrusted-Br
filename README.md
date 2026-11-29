@@ -138,10 +138,10 @@ The run writes:
 - `runs/<run_id>/`: `config.yaml` (including t0), `scenario.yaml`, the PKI and the broker's data directory.
 - `results/<run_id>/`: one JSONL event log per process (`publisher.jsonl`, `sub-authorized-<logical_id>.jsonl`), `resources.jsonl` (1 Hz `docker stats`), `metadata.json` and `compose.log`.
 
-Approaches implemented so far: `tls_only`, `gk` (Group Key with periodic rotation), `kas` (Key Authorization Service: on-demand, per-request authorization, cache TTL `kas_cache_ttl_s`). Example:
+Approaches implemented so far: `tls_only`, `gk` (Group Key with periodic rotation), `kas` (Key Authorization Service: on-demand, per-request authorization, cache TTL `kas_cache_ttl_s`), `abe` (CP-ABE AC17 on MNT224: retained signed key messages on `keys/<topic>/<kid>`, user keys only re-issued on revocation). Example:
 
 ```bash
 python controller/run_experiment.py --approach gk --set duration_s=60 --set rotation_period_s=10
 ```
 
-A `gk` run also writes `registry.jsonl` and `gk-server.jsonl` (rotations, wrap costs, acks, control-plane bytes); a `kas` run writes `kas.jsonl` (epochs, every key request with its decision and duration, wraps).
+A `gk` run also writes `registry.jsonl` and `gk-server.jsonl` (rotations, wrap costs, acks, control-plane bytes); a `kas` run writes `kas.jsonl` (epochs, every key request with its decision and duration, wraps); an `abe` run writes `abe-authority.jsonl` (setup, user-key generation) and the clients log `abe_encap` / `abe_decap`.

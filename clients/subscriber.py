@@ -11,6 +11,7 @@ import asyncio
 import time
 from pathlib import Path
 
+from clients.keychannel import KeyChannel
 from clients.mqtt import MqttConnection
 from common.config import RunConfig
 from common.eventlog import EventLog
@@ -25,7 +26,8 @@ class LogicalSubscriber:
                  results_dir: Path, conn_factory=MqttConnection) -> None:
         self.log = EventLog(results_dir / f"{container}-{logical_id}.jsonl", cfg.run_id,
                             container, ROLE)
-        ctx = RoleContext(container, logical_id, identity_dir, self.log.emit)
+        self.channel = KeyChannel(self.log.emit)
+        ctx = RoleContext(container, logical_id, identity_dir, self.log.emit, self.channel)
         self.receiver = make_receiver(cfg, ctx, self._on_result)
         self.received = 0
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -38,9 +40,12 @@ class LogicalSubscriber:
 
     def bind(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
+        self.channel.bind(self.conn, loop)
 
     # paho network thread
     def _on_message(self, client, userdata, msg) -> None:
+        if msg.topic.startswith("keys/"):  # key messages have their own callbacks; a late one
+            return                         # (after unsubscribe) must not reach telemetry
         self.received += 1
         self.log.emit("received", ts_ns=time.time_ns(), topic=msg.topic, bytes=len(msg.payload))
         self._loop.call_soon_threadsafe(self._schedule, msg.topic, bytes(msg.payload))
