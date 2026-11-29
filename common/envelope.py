@@ -35,6 +35,8 @@ IV_BYTES = 12
 HDR_PUBLISHER = "publisher_id"
 HDR_SEQ = "seq"
 HDR_TS = "ts_ns"
+HDR_TYPE = "type"  # absent on telemetry; "key" on CP-ABE key messages (domain separation)
+TELEMETRY_TYPE = "telemetry"
 
 
 class EnvelopeError(Exception):
@@ -99,6 +101,21 @@ def seal(aes_key: bytes, kid: str, topic: str, plaintext: bytes, sign_key: Ed255
     return data
 
 
+def sign_only(payload: bytes, sign_key: Ed25519PrivateKey, publisher_id: str, seq: int,
+              ts_ns: int, msg_type: str) -> bytes:
+    """A Sign1 with the same protected headers as a telemetry message, for control messages
+    that travel through the broker (CP-ABE key messages). Opened with open_signed + verify."""
+    if not _is_uint(seq):
+        raise ValueError(f"seq must be a uint64, got {seq!r}")
+    msg = Sign1Message(
+        phdr={Algorithm: EdDSA, HDR_PUBLISHER: publisher_id, HDR_SEQ: seq, HDR_TS: ts_ns,
+              HDR_TYPE: msg_type},
+        payload=payload,
+    )
+    msg.key = _okp_private(sign_key)
+    return msg.encode()
+
+
 @dataclass
 class SignedMessage:
     publisher_id: str
@@ -106,6 +123,7 @@ class SignedMessage:
     ts_ns: int
     payload: bytes
     _msg: Sign1Message = field(repr=False)
+    msg_type: str = TELEMETRY_TYPE
 
 
 def open_signed(data: bytes) -> SignedMessage:
@@ -128,7 +146,10 @@ def open_signed(data: bytes) -> SignedMessage:
         raise Malformed("missing or invalid ts_ns")
     if not isinstance(msg.payload, bytes):
         raise Malformed("missing payload")
-    return SignedMessage(publisher_id, seq, ts_ns, msg.payload, msg)
+    msg_type = phdr.get(HDR_TYPE, TELEMETRY_TYPE)
+    if not isinstance(msg_type, str):
+        raise Malformed("invalid message type")
+    return SignedMessage(publisher_id, seq, ts_ns, msg.payload, msg, msg_type)
 
 
 def verify(msg: SignedMessage, public_key: Ed25519PublicKey) -> None:

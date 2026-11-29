@@ -26,6 +26,9 @@ def main() -> None:
     elif service == "kas":
         from services.kas.app import build_app
         app = build_app(cfg, identity, log)
+    elif service == "abe-authority":
+        from services.abe_authority.app import build_app
+        app = build_app(cfg, identity, log)
     else:
         raise SystemExit(f"unknown SERVICE {service!r}")
     serve(app, identity)

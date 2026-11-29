@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from common.config import RunConfig
 from common.envelope import (
+    TELEMETRY_TYPE,
     BadSignature,
     DecryptFailed,
     Malformed,
@@ -73,6 +74,7 @@ class RoleContext:
     logical_id: str
     identity_dir: Path
     emit: Emit
+    channel: object | None = None  # clients.keychannel.KeyChannel, bound to the MQTT connection
 
 
 # ---------------------------------------------------------------------------
@@ -180,6 +182,11 @@ class ProtectedReceiver:
         finally:
             self._emit("crypto_op", op="verify", duration_ns=time.perf_counter_ns() - t0,
                        bytes=len(data))
+
+        # Only telemetry goes further: a signed key message replayed onto a telemetry topic
+        # must not burn a seq in the replay window (domain separation).
+        if signed.msg_type != TELEMETRY_TYPE:
+            return self._on_result(Rejected("malformed", **ids))
 
         if not self._replay.check_and_mark(signed.publisher_id, signed.seq):
             return self._on_result(Rejected("replay", **ids))
@@ -290,18 +297,26 @@ def _first_key_timeout_s(cfg: RunConfig) -> float:
     return max(10.0, (cfg.t0_ns - time.time_ns()) / 1e9 + 5.0)
 
 
-def _protected_sender(ctx: RoleContext, provider) -> ProtectedSender:
+def _sign_key(ctx: RoleContext):
     from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
-    sign_key = load_pem_private_key((ctx.identity_dir / "sign.key").read_bytes(), None)
-    return ProtectedSender(provider, sign_key, ctx.logical_id, ctx.emit)
+    return load_pem_private_key((ctx.identity_dir / "sign.key").read_bytes(), None)
 
 
-def _protected_receiver(cfg: RunConfig, ctx: RoleContext, provider, on_result: OnResult):
+def _protected_sender(ctx: RoleContext, provider) -> ProtectedSender:
+    return ProtectedSender(provider, _sign_key(ctx), ctx.logical_id, ctx.emit)
+
+
+def _trust(ctx: RoleContext) -> PublisherTrust:
     import os
 
-    trust = PublisherTrust.from_dir(Path(os.environ.get("PUBLISHERS_DIR", PUBLISHERS_DIR_DEFAULT)),
-                                    ctx.identity_dir / "ca.crt")
+    return PublisherTrust.from_dir(Path(os.environ.get("PUBLISHERS_DIR", PUBLISHERS_DIR_DEFAULT)),
+                                   ctx.identity_dir / "ca.crt")
+
+
+def _protected_receiver(cfg: RunConfig, ctx: RoleContext, provider, on_result: OnResult,
+                        trust: PublisherTrust | None = None):
+    trust = trust or _trust(ctx)
     return ProtectedReceiver(provider, trust, ReplayGuard(cfg.replay_window), on_result,
                              ctx.emit, cfg.pending_buffer, cfg.key_wait_timeout_s,
                              denial_backoff_s=cfg.denial_backoff_s)
@@ -322,6 +337,13 @@ def make_sender(cfg: RunConfig, ctx: RoleContext):
         from services.http import KAS_URL
         return _protected_sender(ctx, KasPublisherProvider(
             ctx.logical_id, ctx.identity_dir, KAS_URL, ctx.emit, first_key_timeout_s=timeout))
+    if cfg.approach == "abe":
+        from keyproviders.abe import AbePublisherProvider
+        from services.http import ABE_URL
+        sign_key = _sign_key(ctx)  # also signs the retained key messages
+        return ProtectedSender(AbePublisherProvider(
+            ctx.logical_id, ctx.identity_dir, ABE_URL, ctx.emit, cfg, ctx.channel, sign_key,
+            first_key_timeout_s=timeout), sign_key, ctx.logical_id, ctx.emit)
     raise NotImplementedError(f"approach {cfg.approach!r} arrives in a later phase")
 
 
@@ -340,4 +362,11 @@ def make_receiver(cfg: RunConfig, ctx: RoleContext, on_result: OnResult):
         return _protected_receiver(cfg, ctx, KasSubscriberProvider(
             ctx.logical_id, ctx.identity_dir, KAS_URL, ctx.emit,
             cache_ttl_s=cfg.kas_cache_ttl_s), on_result)
+    if cfg.approach == "abe":
+        from keyproviders.abe import AbeSubscriberProvider
+        from services.http import ABE_URL
+        trust = _trust(ctx)  # also verifies the retained key messages
+        return _protected_receiver(cfg, ctx, AbeSubscriberProvider(
+            ctx.logical_id, ctx.identity_dir, ABE_URL, ctx.emit, ctx.channel, trust,
+            first_key_timeout_s=_first_key_timeout_s(cfg)), on_result, trust)
     raise NotImplementedError(f"approach {cfg.approach!r} arrives in a later phase")

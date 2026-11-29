@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from clients.aio import BackgroundLoop
+from clients.keychannel import KeyChannel
 from clients.mqtt import MqttConnection
 from common.config import RunConfig
 from common.eventlog import EventLog
@@ -20,22 +21,25 @@ def run(cfg: RunConfig, container: str, results_dir: Path, identity_root: Path) 
     log = EventLog(results_dir / f"{container}.jsonl", cfg.run_id, container, ROLE)
     log.start()
     identity_dir = identity_root / container
-    sender = make_sender(cfg, RoleContext(container, container, identity_dir, log.emit))
+    channel = KeyChannel(log.emit)
+    sender = make_sender(cfg, RoleContext(container, container, identity_dir, log.emit, channel))
     provider = getattr(sender, "provider", None)
     bg = BackgroundLoop()
     conn = MqttConnection(container, identity_dir, on_event=log.emit)
+    channel.bind(conn, None)
     log.emit("started")
     try:
+        # Connect first: CP-ABE publishes its retained epoch-0 key message before t0.
+        conn.start()
+        connected = conn.connected.wait(timeout=max(1.0, (cfg.t0_ns - time.time_ns()) / 1e9))
+        # On timeout, publishes queue locally and are sent once connected.
+        log.emit("connected" if connected else "connect_timeout")
         if provider is not None:
             bg.start()
             try:
                 bg.run(provider.start(), timeout=max(5.0, (cfg.t0_ns - time.time_ns()) / 1e9 + 10))
             except Exception as exc:  # publish anyway; protect() skips until a key arrives
                 log.emit("provider_start_failed", error=type(exc).__name__)
-        conn.start()
-        connected = conn.connected.wait(timeout=max(1.0, (cfg.t0_ns - time.time_ns()) / 1e9))
-        # On timeout, publishes queue locally and are sent once connected.
-        log.emit("connected" if connected else "connect_timeout")
         wait_until_wall_ns(cfg.t0_ns)
         infos = _publish_loop(cfg, conn, sender, log)
         unacked = _wait_for_acks(infos, cfg.drain_s)
