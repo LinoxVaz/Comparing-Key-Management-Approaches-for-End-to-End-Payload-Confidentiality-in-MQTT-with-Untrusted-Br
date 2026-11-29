@@ -21,7 +21,9 @@ from common.eventlog import EventLog
 from common.kid import parse_kid
 from services.gk_server.core import GroupKeyManager
 from services.http import REGISTRY_URL, ServiceClient, client_cn
-from services.rotation import run_schedule
+from services.rotation import rotate_until_done, run_schedule
+
+REGISTRY_CN = "registry"
 
 
 def _event(kid: str, epoch: int, blob: bytes) -> dict:
@@ -60,6 +62,29 @@ def create_app(manager: GroupKeyManager, log: EventLog, schedule=None,
         log.close()
 
     app = FastAPI(lifespan=lifespan)
+    seen_notifications: set[str] = set()
+
+    @app.post("/notify/revoked", status_code=204)
+    async def notify_revoked(request: Request):
+        """From the registry: rotate immediately, excluding the revoked member (spec §6.1).
+        Once per notification_id, so a retried notification never makes two epochs."""
+        cn = cn_getter(request)
+        if cn != REGISTRY_CN:
+            raise HTTPException(status_code=403)
+        body = await request.body()
+        log.emit("ctrl_bytes", direction="in", bytes=len(body), peer=cn, path="/notify/revoked")
+        try:
+            msg = json.loads(body)
+            subject, nid = msg["subject"], str(msg["notification_id"])
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(status_code=400)
+        duplicate = nid in seen_notifications
+        seen_notifications.add(nid)
+        log.emit("revocation_notified", subject=subject, notification_id=nid, duplicate=duplicate)
+        if not duplicate:
+            await rotate_until_done(lambda _epoch, reason: manager.rotate_next(reason), -1,
+                                    "revocation", log.emit)
+        return Response(status_code=204)
 
     @app.get("/keys/stream")
     async def keys_stream(request: Request):

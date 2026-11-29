@@ -124,4 +124,6 @@ def load_scenario(path: Path) -> list[dict]:
             raise ValueError(f"scenario event {i}: 't' must be a number >= 0")
         if not isinstance(ev.get("event"), str):
             raise ValueError(f"scenario event {i}: 'event' must be a string")
+        if ev["event"] == "revoke" and not isinstance(ev.get("subject"), str):
+            raise ValueError(f"scenario event {i}: 'revoke' needs a 'subject'")
     return data

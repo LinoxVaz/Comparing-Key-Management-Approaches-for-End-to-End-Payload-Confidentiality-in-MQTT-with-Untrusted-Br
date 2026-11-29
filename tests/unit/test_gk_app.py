@@ -64,3 +64,43 @@ def test_rotation_completed_uses_monotonic_clock_and_member_hold_time():
     m, rec = _mgr()
     asyncio.run(m.rotate(0, "initial"))
     assert "started_perf_ns" in m.epochs[0]
+
+
+def test_gk_notify_revoked_idempotent(tmp_path):
+    m, app = _app(tmp_path)
+    asyncio.run(m.rotate(0, "initial"))
+
+    def notify(c, cn, nid):
+        return c.post("/notify/revoked", json={"subject": "m2", "notification_id": nid},
+                      headers={"x-test-cn": cn})
+
+    with TestClient(app) as c:
+        assert notify(c, "registry", "0:m2").status_code == 204
+        assert notify(c, "registry", "0:m2").status_code == 204
+        assert notify(c, "rogue", "1:m2").status_code == 403
+    assert sorted(m.epochs) == [0, 1] and m.epochs[1]["reason"] == "revocation"
+
+
+def test_gk_revocation_epoch_excludes_subject(tmp_path):
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+    from common.eventlog import EventLog
+    from services.gk_server.core import GroupKeyManager
+
+    revoked = set()
+
+    async def members(epoch):
+        return [{"subject": s, "role": "subscriber",
+                 "wrap_pub": k.public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode()}
+                for s, k in MEMBERS.items() if s not in revoked]
+
+    m = GroupKeyManager("telemetry/s0", members, lambda e, **f: None)
+    asyncio.run(m.rotate(0, "initial"))
+    log = EventLog(tmp_path / "gk.jsonl", "r1", "gk-server", "gk-server")
+    app = create_app(m, log, schedule=None, cn_getter=lambda r: r.headers.get("x-test-cn"))
+    revoked.add("m2")
+    with TestClient(app) as c:
+        assert c.post("/notify/revoked", json={"subject": "m2", "notification_id": "0:m2"},
+                      headers={"x-test-cn": "registry"}).status_code == 204
+    assert m.wrapped_for("m2") is None and m.wrapped_for("m0") is not None
+    assert m.wrapped_for("m2", 0) is not None  # history kept (E2 hook)

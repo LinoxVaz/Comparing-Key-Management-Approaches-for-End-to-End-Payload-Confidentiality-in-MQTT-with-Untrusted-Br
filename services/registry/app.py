@@ -2,12 +2,20 @@
 
 Holds the authorization table. Each entry has a validity range in key epochs
 (``authorized_from_epoch`` / ``authorized_until_epoch``, the E2 hook of spec §11). Only key
-services may read it. Scheduled authorization changes and revocation notifications are added
-in P5.
+services may read it.
+
+E1: the registry applies the scenario's authorization events at ``t0 + t`` (spec §8). A
+``revoke`` takes effect at once and at request time: the subject is refused for every epoch and
+leaves the member lists (DECISIONS P3). The table is updated *before* the active key service is
+notified (``POST /notify/revoked``), retried with a stable ``notification_id``.
 """
 from __future__ import annotations
 
+import asyncio
 import json
+import time
+
+import httpx
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,9 +24,10 @@ from fastapi import FastAPI, HTTPException, Request, Response
 
 from common.config import RunConfig
 from common.eventlog import EventLog
-from services.http import client_cn
+from services.http import ABE_URL, GK_URL, KAS_URL, client_cn
 
 KEY_SERVICES = frozenset({"gk-server", "kas", "abe-authority"})
+KEY_SERVICE_URL = {"gk": GK_URL, "kas": KAS_URL, "abe": ABE_URL}
 POOL_PREFIX = "sub-authorized-"
 
 
@@ -29,8 +38,11 @@ class Entry:
     wrap_pub_pem: str
     authorized_from_epoch: int = 0
     authorized_until_epoch: int | None = None
+    revoked: bool = False
 
     def valid_at(self, epoch: int) -> bool:
+        if self.revoked:  # revocation is decided at request time, for every epoch
+            return False
         return self.authorized_from_epoch <= epoch and (
             self.authorized_until_epoch is None or epoch <= self.authorized_until_epoch)
 
@@ -61,13 +73,96 @@ class AuthzTable:
     def entry(self, subject: str) -> Entry | None:
         return self._entries.get(subject)
 
+    def revoke(self, subject: str) -> bool:
+        e = self._entries.get(subject)
+        if e is None or e.revoked:
+            return False
+        e.revoked = True
+        return True
 
-def create_app(table: AuthzTable, log: EventLog, cn_getter=client_cn) -> FastAPI:
+
+class Notifier:
+    """Tells the active key service about a revocation; retried until delivered, always with
+    the same notification_id, so the receiver's idempotency makes it exactly-once."""
+
+    def __init__(self, url: str | None, client, emit, retry_s: float = 0.5) -> None:
+        self._url, self._client, self._emit, self._retry_s = url, client, emit, retry_s
+
+    async def warm(self) -> None:
+        """Open the mTLS connection to the key service before any event fires, so the first
+        notification does not pay a cold handshake (keep-alive does the rest, P2b). Any HTTP
+        answer (even 404) means the connection is up."""
+        if self._url is None:
+            return
+        while True:
+            try:
+                await self._client.get_json("/")
+            except asyncio.CancelledError:
+                raise
+            except httpx.HTTPStatusError:
+                pass
+            except Exception as exc:
+                self._emit("notifier_warm_retry", error=type(exc).__name__)
+                await asyncio.sleep(self._retry_s)
+                continue
+            self._emit("notifier_warm", url=self._url)
+            return
+
+    async def notify(self, subject: str, notification_id: str) -> None:
+        if self._url is None:  # tls_only: no key service
+            return
+        body = {"subject": subject, "notification_id": notification_id}
+        while True:
+            try:
+                await self._client.post_json("/notify/revoked", body)
+                self._emit("notified", subject=subject, notification_id=notification_id,
+                           url=self._url)
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self._emit("notify_failed", subject=subject, notification_id=notification_id,
+                           error=type(exc).__name__)
+                await asyncio.sleep(self._retry_s)
+
+
+async def run_scenario(table: AuthzTable, events: list[dict], cfg: RunConfig, notifier,
+                       emit) -> None:
+    end_s = cfg.duration_s + cfg.drain_s
+    warm = getattr(notifier, "warm", None)
+    if warm is not None:
+        await warm()
+    for index, ev in sorted(enumerate(events), key=lambda item: item[1]["t"]):
+        t = float(ev["t"])
+        if t > end_s:
+            emit("scenario_event_skipped", t=t, name=ev.get("event"), reason="after_run_end")
+            continue
+        await asyncio.sleep(max(0.0, (cfg.t0_ns + int(t * 1e9) - time.time_ns()) / 1e9))
+        if ev.get("event") != "revoke":
+            emit("scenario_event_ignored", t=t, name=ev.get("event"))
+            continue
+        subject = ev["subject"]
+        notification_id = f"{index}:{subject}"
+        if not table.revoke(subject):  # unknown or already revoked: nothing to notify
+            emit("scenario_event_invalid", t=t, name="revoke", subject=subject,
+                 reason="unknown_or_already_revoked")
+            continue
+        emit("revoked", subject=subject, notification_id=notification_id, t=t)  # table first
+        await notifier.notify(subject, notification_id)
+
+
+def create_app(table: AuthzTable, log: EventLog, cn_getter=client_cn,
+               scenario=None) -> FastAPI:
+    """``scenario`` is an optional coroutine function run in the lifespan (the E1 schedule)."""
     @asynccontextmanager
     async def lifespan(app):
         log.start()
         log.emit("started")
+        task = asyncio.create_task(scenario()) if scenario else None
         yield
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         log.emit("stopped")
         log.close()
 

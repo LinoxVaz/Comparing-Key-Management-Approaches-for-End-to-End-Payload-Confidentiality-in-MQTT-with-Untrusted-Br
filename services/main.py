@@ -18,8 +18,17 @@ def main() -> None:
     log = EventLog(results / f"{container}.jsonl", cfg.run_id, container, service)
 
     if service == "registry":
-        from services.registry.app import AuthzTable, create_app
-        app = create_app(AuthzTable.from_config(cfg, Path("/pki/public")), log)
+        from common.config import load_scenario
+        from services.http import ServiceClient
+        from services.registry.app import KEY_SERVICE_URL, AuthzTable, Notifier, create_app, run_scenario
+
+        table = AuthzTable.from_config(cfg, Path("/pki/public"))
+        scenario_path = Path(os.environ.get("SCENARIO_PATH", "/config/scenario.yaml"))
+        events = load_scenario(scenario_path) if scenario_path.exists() else []
+        url = KEY_SERVICE_URL.get(cfg.approach)
+        notifier = Notifier(url, ServiceClient(url, identity, log.emit) if url else None, log.emit)
+        app = create_app(table, log,
+                         scenario=lambda: run_scenario(table, events, cfg, notifier, log.emit))
     elif service == "gk-server":
         from services.gk_server.app import build_app
         app = build_app(cfg, identity, log)

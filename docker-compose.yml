@@ -56,6 +56,7 @@ services:
       - ./runs/${RUN_ID}/pki/registry:/pki/self:ro
       - ./runs/${RUN_ID}/pki/public:/pki/public:ro
       - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro
       - ./results/${RUN_ID}:/results
 
   gk-server:
@@ -137,6 +138,28 @@ services:
       abe-authority: {condition: service_started, required: false}
     volumes:
       - ./runs/${RUN_ID}/pki/sub-authorized:/pki/self:ro
+      - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro
+      - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
+      - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro
+      - ./results/${RUN_ID}:/results
+
+  sub-revoked:
+    profiles: ["e1"]
+    <<: *app
+    cpus: ${CPUS_SUB_REVOKED:-1.0}
+    environment:
+      <<: *app-env
+      ROLE: subscriber
+      CONTAINER: sub-revoked
+    networks: [data-net, control-net]
+    depends_on:
+      mosquitto: {condition: service_started}
+      registry: {condition: service_started}
+      gk-server: {condition: service_started, required: false}
+      kas: {condition: service_started, required: false}
+      abe-authority: {condition: service_started, required: false}
+    volumes:
+      - ./runs/${RUN_ID}/pki/sub-revoked:/pki/self:ro
       - ./runs/${RUN_ID}/pki/public/publisher:/pki/publishers/publisher:ro
       - ./runs/${RUN_ID}/config.yaml:/config/config.yaml:ro
       - ./runs/${RUN_ID}/scenario.yaml:/config/scenario.yaml:ro

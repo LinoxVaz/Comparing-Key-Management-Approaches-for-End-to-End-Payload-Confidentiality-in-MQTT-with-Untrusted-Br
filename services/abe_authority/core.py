@@ -23,6 +23,7 @@ class Authority:
         self._retry_s = retry_s
         self._emit = emit
         self.member_version = 0
+        self.issued_version = -1  # member_version whose user keys are fully issued
         self.pk = None
         self._msk = None
         self.pk_bytes = b""
@@ -55,11 +56,15 @@ class Authority:
                        subject=subject, member_version=mv)
         self._emit("userkeys_issued", member_version=mv, n=len(subjects), duration_ns=total_ns,
                    bytes=total_bytes, reason=reason)
+        self.issued_version = mv
         async with self.changed:
             self.changed.notify_all()
 
     def user_key(self, subject: str) -> bytes | None:
-        return self._user_keys.get(subject, {}).get(self.member_version)
+        """The subject's key for the last fully issued member_version. During a re-issue the
+        streams keep serving the previous version, so a member reconnecting in that window is
+        never told it was revoked."""
+        return self._user_keys.get(subject, {}).get(self.issued_version)
 
     def ever_issued(self, subject: str) -> bool:
         return bool(self._user_keys.get(subject))
