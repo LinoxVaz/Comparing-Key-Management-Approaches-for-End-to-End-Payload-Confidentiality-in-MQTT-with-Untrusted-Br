@@ -159,7 +159,7 @@ A `gk` run also writes `registry.jsonl` and `gk-server.jsonl` (rotations, wrap c
 
 ### The experiment matrix (data collection)
 ```bash
-python controller/run_matrix.py --experiments E0 E1 S --reps 10 --dry-run   # plan and estimated time (220 runs, ~8.7 h)
+python controller/run_matrix.py --experiments E0 E1 S --reps 10 --dry-run   # plan and estimated time (220 runs, ~9.8 h)
 python controller/run_matrix.py --experiments E0 E1 S --reps 10             # run it, unattended (benchmark first)
 python controller/run_matrix.py --experiments E0 E1 S --reps 2 --prefix pilot --n 5  # a short pilot, kept separate
 ```

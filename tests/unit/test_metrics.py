@@ -46,6 +46,22 @@ def test_warmup_excluded_and_losses_counted(tmp_path):
     assert m["lost"] == 3 and m["msgs_measured"] == 3
 
 
+def test_slow_start_moves_window_to_first_key_and_reports_early_losses(tmp_path):
+    b = RunBuilder(tmp_path, "r", approach="gk", warmup_s=2)
+    kid0 = "gk:telemetry/s0:0:0"
+    b.ev("publisher", "key_update", 3.0, kid=kid0, epoch=0)      # epoch 0 after warm-up
+    b.ev(b.member(0), "key_update", 3.5, kid=kid0, epoch=0)
+    b.ev(b.member(1), "key_update", 4.0, kid=kid0, epoch=0)      # pool ready at 4.0
+    b.publish(1, 3.1, {})                                         # before ready: lost by both
+    b.publish(2, 3.6, {0: 5})                                     # before ready: lost by member 1
+    b.publish(3, 4.5, {0: 5, 1: 5})
+    b.publish(4, 5.0, {0: 5})                                     # after ready: a real loss
+    m = run_metrics(load_run(b.write()))
+    assert m["ready_delay_s"] == pytest.approx(2.0)
+    assert m["lost_before_ready"] == 3
+    assert m["lost"] == 1 and m["msgs_measured"] == 3
+
+
 def test_post_rotation_windows_do_not_double_count(tmp_path):
     b = RunBuilder(tmp_path, "r", approach="gk", duration_s=10)
     for epoch, at in ((1, 4.0), (2, 5.0), (3, 9.5)):

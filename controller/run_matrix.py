@@ -59,7 +59,10 @@ class MatrixSpec:
     rate_hz: float = 10.0
     kas_ttl_values: list[float | None] | None = None  # None -> [period / 2, period]
     revoke_at_s: float = 40.05
-    startup_margin_s: float = 12.0
+    # t0 = now + margin, fixed before `compose up`. The pilot saw the last container start up to
+    # t0 + 22.5 s with 12 s (Docker Desktop on Windows), so 30 s; the analysis still gates on
+    # every member holding the first key (ready_delay_s / lost_before_ready).
+    startup_margin_s: float = 30.0
     cpu_limits: dict[str, float] = field(default_factory=dict)
     id_prefix: str = "m"
 
@@ -260,6 +263,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rate", type=float, default=10.0)
     ap.add_argument("--kas-ttl", type=float, nargs="+", help="E1 KAS TTLs (default: period/2, period)")
     ap.add_argument("--revoke-at", type=float, default=40.05)
+    ap.add_argument("--startup-margin", type=float, default=30.0,
+                    help="head start given to the containers before t0 (s)")
     ap.add_argument("--prefix", default="m", help="run-id prefix; results/summary/<prefix>/")
     ap.add_argument("--no-resume", action="store_true")
     ap.add_argument("--no-bench", action="store_true", help="skip the crypto microbenchmark")
@@ -271,7 +276,8 @@ def main(argv: list[str] | None = None) -> int:
     spec = MatrixSpec(experiments=args.experiments, reps=args.reps, approaches=args.approaches,
                       n_values=args.n, durations=durations, warmup_s=args.warmup,
                       rotation_period_s=args.rotation_period, rate_hz=args.rate,
-                      kas_ttl_values=args.kas_ttl, revoke_at_s=args.revoke_at, id_prefix=args.prefix)
+                      kas_ttl_values=args.kas_ttl, revoke_at_s=args.revoke_at, id_prefix=args.prefix,
+                      startup_margin_s=args.startup_margin)
     runs = plan(spec)
     hours = estimated_seconds(spec, runs) / 3600
     sys.stdout.write(f"{len(runs)} runs planned, about {hours:.1f} h\n")

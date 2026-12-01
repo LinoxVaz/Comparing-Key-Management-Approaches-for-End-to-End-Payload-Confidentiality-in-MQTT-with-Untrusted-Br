@@ -154,7 +154,7 @@ def _client_containers(client) -> list:
 
 
 def run(cfg: RunConfig, scenario: list[dict], repo_root: Path = REPO_ROOT,
-        startup_margin_s: float = 10.0) -> RunResult:
+        startup_margin_s: float = 30.0) -> RunResult:
     import docker
 
     client = docker.from_env()
@@ -227,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="override a config field, e.g. --set rate_hz=20")
     ap.add_argument("--scenario", type=Path, help="scenario YAML (list of timed events)")
     ap.add_argument("--run-id")
-    ap.add_argument("--startup-margin", type=float, default=10.0)
+    ap.add_argument("--startup-margin", type=float, default=30.0)
     ap.add_argument("--build", action="store_true", help="build ztt-app:latest first")
     args = ap.parse_args(argv)
 

@@ -171,7 +171,21 @@ def run_metrics(run: Run) -> dict:
     end = t0 + int(cfg.get("duration_s", 0) * S)
     in_window = lambda t: warm_end <= t <= end
     pub_events = run.events["publisher"]
-    published = {e["msg_id"]: e["ts_ns"] for e in _named(pub_events, "published") if in_window(e["ts_ns"])}
+    # Latency and loss start once every pool member holds the publisher's first key, if that
+    # is after warm-up (slow start; pilot-e0-gk-n5-r02: epoch 0 at t0+11.5 s). Losses before
+    # that are reported separately as lost_before_ready, never dropped silently.
+    first_key = next((e.get("kid") for e in _named(pub_events, "key_update")
+                      if _epoch_of(e.get("kid")) == 0), None)
+    held = _first_per_member(pool, lambda e: e.get("event") in ("key_update", "key_received")
+                             and e.get("kid") == first_key) if first_key else None
+    measure_start = max(warm_end, max(held)) if held else warm_end
+    row["ready_delay_s"] = (measure_start - warm_end) / S
+    early = {e["msg_id"] for e in _named(pub_events, "published")
+             if warm_end <= e["ts_ns"] < measure_start}
+    row["lost_before_ready"] = sum(
+        len(early - {e["msg_id"] for e in _named(ev, "accepted")}) for ev in pool.values())
+    published = {e["msg_id"]: e["ts_ns"] for e in _named(pub_events, "published")
+                 if measure_start <= e["ts_ns"] <= end}
     if not published:
         row.update(status="incomplete", status_reason="nothing published in the measured window")
         return row
