@@ -443,3 +443,9 @@ Each entry: **decision** — reason. Grouped by phase.
     | ABE keygen | 29 ms |
     | ABE revocation, N = 5 / N = 20 | 110 ms / 520 ms |
 - **Data collection is a separate, user-started step**, after the whole-project audit and a pilot run (user decision).
+
+## Pilot (2026-12-01) — S3 harness races
+The pilot (`--prefix pilot`, 2 reps) had 2 of 8 S runs `security_failed`, both harness timing races, not protection failures:
+- **pilot-s-gk-r01:** the pool got its first GK key ~9 s after t0. The rogue's bases were the *oldest* captured messages, which some members never accepted. Its "replay" was their first delivery (accepted, correctly), and "moved_topic" was rejected `decrypt_failed` (AAD binding) instead of `replay`. **Fix:** bases are now the most recent captured genuine messages.
+- **pilot-s-abe-r01:** the rogue container started after t0 + warm-up, so the single snapshot was empty (`injection_skipped`, `captured=0`). **Fix:** the injector keeps capturing until a plan is possible, giving up at t0 + max(warm-up, duration/2).
+- S expectations and evaluation are unchanged. `security_failed` remains final for resume. The pilot's S runs were repeated with `--no-resume`.

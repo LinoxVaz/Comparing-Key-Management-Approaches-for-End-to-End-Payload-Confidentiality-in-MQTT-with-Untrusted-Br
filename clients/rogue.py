@@ -45,8 +45,11 @@ class Injection:
 def plan_injections(captured: list[tuple[str, bytes]], approach: str, rogue_key) -> list[Injection]:
     if approach == "tls_only":
         return []
+    # Bases are the *most recent* genuine messages: every live subscriber has accepted them, so
+    # the replay and moved-topic copies are real replays. Early messages may predate a member's
+    # first key (pilot-s-gk-r01: the "replay" was that member's first delivery, and was accepted).
     bases, seen = [], set()
-    for topic, data in captured:
+    for topic, data in reversed(captured):
         seq, pub = rm.outer_seq(data), rm.outer_publisher(data)
         if topic.startswith("telemetry/") and pub == "publisher" and seq is not None \
                 and seq >= MIN_BASE_SEQ and seq not in seen:
@@ -111,9 +114,17 @@ def run(cfg: RunConfig, container: str, results_dir: Path, identity_root: Path) 
         log.emit("recorder_subscribed" if recorder.subscribed.wait(15) else "subscribe_timeout")
 
         wait_until_wall_ns(cfg.t0_ns + int(max(cfg.warmup_s, 3.0) * 1e9))
-        with lock:
-            snapshot = list(captured)
-        plan = plan_injections(snapshot, cfg.approach, rogue_key)
+        # A slow container start can leave the recorder with too few messages at the warm-up
+        # deadline (pilot-s-abe-r01: captured=0). Keep capturing until the plan is possible, up
+        # to mid-run, so the injections still have the second half to be delivered and logged.
+        give_up_ns = cfg.t0_ns + int(max(cfg.warmup_s, cfg.duration_s / 2) * 1e9)
+        while True:
+            with lock:
+                snapshot = list(captured)
+            plan = plan_injections(snapshot, cfg.approach, rogue_key)
+            if plan or cfg.approach == "tls_only" or time.time_ns() >= give_up_ns:
+                break
+            time.sleep(0.5)
         if not plan:
             log.emit("injection_skipped", reason="tls_only" if cfg.approach == "tls_only"
                      else "not_enough_captured", captured=len(snapshot))
