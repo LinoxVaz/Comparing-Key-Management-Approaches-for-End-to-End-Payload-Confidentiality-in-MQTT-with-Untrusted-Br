@@ -170,12 +170,13 @@ python controller/run_matrix.py --experiments E0 E1 S --reps 2 --prefix pilot --
 
   Rate, rotation period, warm-up and CPU limits are identical across approaches.
 - **Repetitions and resuming:** repetition `r` uses seed `r`. Run ids are deterministic (`m-e0-gk-n5-r03`), so an interrupted matrix **resumes**: finished runs with an unchanged configuration are skipped. A failing run is recorded and the matrix continues. If Docker becomes unreachable, the matrix waits up to 10 min and then stops; run the same command again to resume.
+- **`security_failed` is a result, not a crash:** resume never re-runs it. To repeat S runs (e.g. after fixing the harness), use `--experiments S --no-resume`.
 - **Status:** `results/summary/m/matrix_status.csv` (use `--prefix` for a separate matrix, e.g. a pilot).
 - **Results** (`results/summary/m/`), written at the end:
   - `runs.csv`: one row of metrics per run, with `status` `ok`, `failed` or `incomplete`
   - `e0_summary.csv`, `e1_summary.csv`: mean, median and 95 % CI per configuration over ok runs
   - `security_summary.csv`: S pass rate per approach × test
-  - `bench_summary.csv` with `--bench`
+  - `bench_summary.csv` (the crypto microbenchmark runs first; skip it with `--no-bench`)
   - `plots/*.png`
 - **Re-analysing** without re-running: `python analysis/analyze.py --prefix m`.
 - **Crypto microbenchmark** on its own: `docker run --rm -v "$PWD/results/bench:/results/bench" --entrypoint python ztt-app:latest -m bench.crypto_bench`.

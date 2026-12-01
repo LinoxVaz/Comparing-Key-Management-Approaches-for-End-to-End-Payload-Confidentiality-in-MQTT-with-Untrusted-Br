@@ -63,6 +63,13 @@ def test_plan_abe_adds_key_message_and_tls_only_injects_nothing(keys):
     assert plan_injections(_captured(pub_key), "tls_only", rogue_key) == []
 
 
+def test_plan_uses_most_recent_messages_as_bases(keys):
+    pub_key, rogue_key = keys
+    plan = plan_injections(_captured(pub_key, n=40), "gk", rogue_key)
+    bases = [i.seq for i in plan if i.mutation not in ("seq_modified", "resigned_rogue")]
+    assert min(bases) >= 40 - len(MUTATIONS)  # never the oldest captures
+
+
 def test_plan_needs_enough_captured_messages(keys):
     pub_key, rogue_key = keys
     assert plan_injections(_captured(pub_key, n=5), "gk", rogue_key) == []
