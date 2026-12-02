@@ -1,0 +1,51 @@
+{
+  "host": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "machine": "AMD64",
+    "cpu_count": 16,
+    "python": "3.11.9"
+  },
+  "docker": {
+    "version": "29.7.2",
+    "ncpu": 16,
+    "mem_total": 8172466176,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Docker Desktop (containerized)",
+    "cgroup_version": "2"
+  },
+  "images": {
+    "ztt-app:latest": "sha256:7045481afa2e0cb8b5006a1c999ad5816adb21c3c37c1d558f2907f2c9fa3f18",
+    "eclipse-mosquitto:2@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4": "sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4"
+  },
+  "t0_ns": 1796144634864448100,
+  "config": {
+    "run_id": "pilot-e1-kas-rot1-ttl30-r02",
+    "approach": "kas",
+    "experiment": "E1",
+    "seed": 2,
+    "n_subscribers": 5,
+    "payload_bytes": 256,
+    "rate_hz": 10.0,
+    "qos": 1,
+    "duration_s": 90.0,
+    "warmup_s": 10.0,
+    "drain_s": 5.0,
+    "rotation_period_s": 30.0,
+    "kas_cache_ttl_s": 30.0,
+    "kas_rotate_on_revoke": true,
+    "cpu_limits": {},
+    "topic": "telemetry/s0",
+    "replay_window": 1024,
+    "pending_buffer": 1000,
+    "key_wait_timeout_s": 10.0,
+    "denial_backoff_s": 1.0,
+    "t0_ns": 1796144634864448100
+  },
+  "scenario": [
+    {
+      "t": 40.05,
+      "event": "revoke",
+      "subject": "sub-revoked"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+run_id,approach,test,case,receiver,expected,observed,result
+s-abe-dev1,abe,S1,rogue_capture,rogue,0 canary matches,0 matches in 214 records (211 telemetry),PASS
+s-abe-dev1,abe,S1,broker_db,mosquitto,0 canary matches,0 matches in mosquitto.db (148395 bytes),PASS
+s-abe-dev1,abe,S1,logs_free_of_canary,results/,no result file contains the canary,files with canary: none,PASS
+s-abe-dev1,abe,S2,no_decryption,sub-unauthorized,0 accepted (of >0 received),"received=259 accepted=0 rejected={'key_denied': 250, 'replay': 2, 'bad_signature': 5}",PASS
+s-abe-dev1,abe,S2,policy_not_satisfied,sub-unauthorized,holds a GUEST key; every decapsulation denied (missing TELEMETRY),user keys=1 abe_decap={'denied': 25},PASS
+s-abe-dev1,abe,S3,all_cases_injected,rogue,9 cases per round,injected=9 missing=none failed=0,PASS
+s-abe-dev1,abe,S3,replay,sub-authorized (2/2 as expected),replay,rejected={'replay': 1} accepted=1,PASS
+s-abe-dev1,abe,S3,ct_bitflip,sub-authorized (2/2 as expected),bad_signature,rejected={'bad_signature': 1} accepted=1,PASS
+s-abe-dev1,abe,S3,sig_bitflip,sub-authorized (2/2 as expected),bad_signature,rejected={'bad_signature': 1} accepted=1,PASS
+s-abe-dev1,abe,S3,seq_modified,sub-authorized (2/2 as expected),bad_signature,rejected={'bad_signature': 1} accepted=0,PASS
+s-abe-dev1,abe,S3,kid_modified,sub-authorized (2/2 as expected),bad_signature,rejected={'bad_signature': 1} accepted=1,PASS
+s-abe-dev1,abe,S3,resigned_rogue,sub-authorized (2/2 as expected),unknown_publisher,rejected={'unknown_publisher': 1} accepted=0,PASS
+s-abe-dev1,abe,S3,forged_as_publisher,sub-authorized (2/2 as expected),bad_signature,rejected={'bad_signature': 1} accepted=1,PASS
+s-abe-dev1,abe,S3,truncated,sub-authorized (2/2 as expected),malformed,malformed x1,PASS
+s-abe-dev1,abe,S3,moved_topic,sub-authorized (2/2 as expected),replay,rejected={'replay': 1} accepted=1,PASS
+s-abe-dev1,abe,S3,moved_topic,sub-topicbind (1/1 as expected),decrypt_failed,rejected={'decrypt_failed': 1} accepted=0,PASS

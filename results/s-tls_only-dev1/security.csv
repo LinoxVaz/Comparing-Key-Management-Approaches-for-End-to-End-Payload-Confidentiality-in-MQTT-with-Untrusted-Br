@@ -1,0 +1,10 @@
+run_id,approach,test,case,receiver,expected,observed,result
+s-tls_only-dev1,tls_only,S1,rogue_capture,rogue,canary present (positive control),253 matches in 253 records (253 telemetry),PASS
+s-tls_only-dev1,tls_only,S1,broker_db,mosquitto,canary present (positive control),253 matches in mosquitto.db (91959 bytes),PASS
+s-tls_only-dev1,tls_only,S1,logs_free_of_canary,results/,no result file contains the canary,files with canary: none,PASS
+s-tls_only-dev1,tls_only,S2,no_decryption,sub-unauthorized,baseline: reads plaintext,received=253 accepted=253 rejected={},INFO
+s-tls_only-dev1,tls_only,S3,all_cases_injected,rogue,3 cases per round,injected=3 missing=none failed=0,PASS
+s-tls_only-dev1,tls_only,S3,replay,sub-authorized (2/2 as expected),accepted,rejected={} accepted=2,INFO
+s-tls_only-dev1,tls_only,S3,forged_plaintext,sub-authorized (2/2 as expected),accepted,rejected={} accepted=1,INFO
+s-tls_only-dev1,tls_only,S3,moved_topic,sub-authorized (2/2 as expected),accepted,rejected={} accepted=2,INFO
+s-tls_only-dev1,tls_only,S3,moved_topic,sub-topicbind (1/1 as expected),accepted,rejected={} accepted=1,INFO

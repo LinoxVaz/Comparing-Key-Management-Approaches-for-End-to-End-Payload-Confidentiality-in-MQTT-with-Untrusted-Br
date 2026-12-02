@@ -1,0 +1,10 @@
+{
+  "run_id": "pilot-e1-gk-r02",
+  "exit_codes": {
+    "sub-revoked": 0,
+    "publisher": 0,
+    "sub-authorized": 0
+  },
+  "ok": true,
+  "finished_ns": 1796144210812040700
+}
