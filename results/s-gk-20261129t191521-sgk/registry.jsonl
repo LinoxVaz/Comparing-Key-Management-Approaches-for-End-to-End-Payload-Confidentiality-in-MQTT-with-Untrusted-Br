@@ -1,0 +1,12 @@
+{"ts_ns":1795979732951099293,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"started"}
+{"ts_ns":1795979732961929557,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"notifier_warm_retry","error":"ConnectError"}
+{"ts_ns":1795979733083635711,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":737,"peer":"gk-server","path":"/members"}
+{"ts_ns":1795979733477294268,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"ctrl_bytes","direction":"in","bytes":22,"peer":"gk-server","path":"/"}
+{"ts_ns":1795979733477316832,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"notifier_warm","url":"https://gk-server:8443"}
+{"ts_ns":1795979743470835741,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":737,"peer":"gk-server","path":"/members"}
+{"ts_ns":1795979750476440970,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"scenario_event_ignored","t":15.0,"name":"inject"}
+{"ts_ns":1795979751470095460,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":737,"peer":"gk-server","path":"/members"}
+{"ts_ns":1795979762202079872,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":737,"peer":"gk-server","path":"/members"}
+{"ts_ns":1795979767470391461,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":737,"peer":"gk-server","path":"/members"}
+{"ts_ns":1795979775470327728,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":737,"peer":"gk-server","path":"/members"}
+{"ts_ns":1795979778203248523,"run_id":"s-gk-20261129t191521-sgk","container":"registry","role":"registry","event":"stopped"}

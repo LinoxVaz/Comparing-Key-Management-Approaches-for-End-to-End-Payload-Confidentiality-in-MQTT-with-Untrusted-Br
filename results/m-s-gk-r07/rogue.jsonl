@@ -1,0 +1,14 @@
+{"ts_ns":1796193278600202843,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"started"}
+{"ts_ns":1796193278658994529,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
+{"ts_ns":1796193278659212529,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"store_session_parked"}
+{"ts_ns":1796193278710781773,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"recorder_subscribed"}
+{"ts_ns":1796193311416229114,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"injected","mutation":"ct_bitflip","topic":"telemetry/s0","publisher_id":"publisher","seq":127,"expected":"bad_signature","bytes":439}
+{"ts_ns":1796193311916383129,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"injected","mutation":"sig_bitflip","topic":"telemetry/s0","publisher_id":"publisher","seq":126,"expected":"bad_signature","bytes":439}
+{"ts_ns":1796193312416510456,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"injected","mutation":"seq_modified","topic":"telemetry/s0","publisher_id":"publisher","seq":1000000000002,"expected":"bad_signature","bytes":446}
+{"ts_ns":1796193312916724060,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"injected","mutation":"kid_modified","topic":"telemetry/s0","publisher_id":"publisher","seq":124,"expected":"bad_signature","bytes":442}
+{"ts_ns":1796193313416892242,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"injected","mutation":"resigned_rogue","topic":"telemetry/s0","publisher_id":"rogue","seq":123,"expected":"unknown_publisher","bytes":435}
+{"ts_ns":1796193313917028291,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"injected","mutation":"forged_as_publisher","topic":"telemetry/s0","publisher_id":"publisher","seq":122,"expected":"bad_signature","bytes":439}
+{"ts_ns":1796193314417108084,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"injected","mutation":"moved_topic","topic":"telemetry/s1","publisher_id":"publisher","seq":121,"expected":"replay","bytes":439}
+{"ts_ns":1796193314917325479,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"injected","mutation":"replay","topic":"telemetry/s0","publisher_id":"publisher","seq":120,"expected":"replay","bytes":439}
+{"ts_ns":1796193369150908914,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
+{"ts_ns":1796193369334030717,"run_id":"m-s-gk-r07","container":"rogue","role":"rogue","event":"stopped","captured":581,"injected":8}
