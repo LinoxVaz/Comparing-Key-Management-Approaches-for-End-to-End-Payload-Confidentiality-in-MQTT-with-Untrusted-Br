@@ -1,5 +1,13 @@
+# per-run configs, broker data and the test PKI (private keys): never commit
 runs/
-results/
+runs_*/
+# raw per-run event logs and broker captures (GBs): kept out of git, archived as
+# results_<name>_version/raw_logs_<name>_version.zip and shared outside the repository
+results*/**/*.jsonl
+results*/**/*.bin
+results*/**/*.zip
+# superseded attempts of re-run run ids
+results*/_superseded/
 __pycache__/
 .pytest_cache/
 .superpowers/
