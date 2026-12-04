@@ -1,0 +1,11 @@
+bench,approach,n,iterations,median_us,p95_us,ops_per_s,bytes
+pipeline,tls_only,1,200,13.124,33.743,76193.4,256
+pipeline,gk,1,200,653.199,3592.432,1530.9,439
+pipeline,kas,1,200,544.991,815.722,1834.9,440
+pipeline,abe,1,200,538.97,762.351,1855.4,440
+gk_rotation,gk,5,200,566.75,708.482,1764.4,460
+kas_request_wrap,kas,1,200,107.775,140.755,9278.5,92
+abe_encap,abe,1,20,23466.847,34341.108,42.6,1450
+abe_decap,abe,1,20,19894.523,30236.977,50.3,1450
+abe_keygen,abe,1,20,26742.704,36603.321,37.4,1494
+abe_revocation,abe,5,6,114723.432,122009.411,8.7,5976

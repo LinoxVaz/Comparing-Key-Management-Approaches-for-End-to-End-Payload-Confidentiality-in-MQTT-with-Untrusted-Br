@@ -1,0 +1,50 @@
+mosquitto-1  | 1795979732: Info: running mosquitto as user: mosquitto.
+mosquitto-1  | 1795979732: mosquitto version 2.1.4 starting
+mosquitto-1  | 1795979732: Config loaded from /mosquitto/config/mosquitto.conf.
+mosquitto-1  | 1795979732: Bridge support available.
+mosquitto-1  | 1795979732: Persistence support available.
+mosquitto-1  | 1795979732: TLS support available.
+mosquitto-1  | 1795979732: TLS-PSK support available.
+mosquitto-1  | 1795979732: Websockets support available.
+mosquitto-1  | 1795979732: Warning: File /mosquitto/config/acl has world readable permissions. Future versions will refuse to load this file.
+mosquitto-1  | To fix this, use `chmod 0700 /mosquitto/config/acl`.
+mosquitto-1  | 
+mosquitto-1  | 1795979732: Warning: File /mosquitto/config/acl owner is not mosquitto. Future versions will refuse to load this file.To fix this, use `chown mosquitto /mosquitto/config/acl`.
+mosquitto-1  | 
+mosquitto-1  | 1795979732: Warning: File /mosquitto/config/acl group is not mosquitto. Future versions will refuse to load this file.
+mosquitto-1  | 
+mosquitto-1  | 1795979732: Warning: ACL pattern '#' does not contain '%c' or '%u'.
+mosquitto-1  | 1795979732: Plugin builtin-security has registered to receive 'acl-check' events.
+mosquitto-1  | 1795979732: Opening ipv4 listen socket on port 8883.
+mosquitto-1  | 1795979732: Opening ipv6 listen socket on port 8883.
+mosquitto-1  | 1795979732: mosquitto version 2.1.4 running
+mosquitto-1  | 1795979732: New connection from 172.27.0.3:55585 on port 8883.
+mosquitto-1  | 1795979732: New client connected from 172.27.0.3:55585 as rogue-offline (p4, c0, k30, u'rogue').
+mosquitto-1  | 1795979732: Client rogue-offline negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1795979732: Client rogue-offline [172.27.0.3:55585] disconnected.
+mosquitto-1  | 1795979732: New connection from 172.27.0.3:53745 on port 8883.
+mosquitto-1  | 1795979732: New client connected from 172.27.0.3:53745 as rogue (p4, c1, k30, u'rogue').
+mosquitto-1  | 1795979732: Client rogue negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1795979733: New connection from 172.27.0.6:56757 on port 8883.
+mosquitto-1  | 1795979733: New client connected from 172.27.0.6:56757 as publisher (p4, c1, k30, u'publisher').
+mosquitto-1  | 1795979733: Client publisher negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1795979733: New connection from 172.27.0.5:59553 on port 8883.
+mosquitto-1  | 1795979733: New client connected from 172.27.0.5:59553 as sub-authorized-0 (p4, c1, k30, u'sub-authorized-0').
+mosquitto-1  | 1795979733: Client sub-authorized-0 negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1795979733: New connection from 172.27.0.5:49851 on port 8883.
+mosquitto-1  | 1795979733: New client connected from 172.27.0.5:49851 as sub-authorized-1 (p4, c1, k30, u'sub-authorized-1').
+mosquitto-1  | 1795979733: Client sub-authorized-1 negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1795979733: New connection from 172.27.0.4:35193 on port 8883.
+mosquitto-1  | 1795979733: New client connected from 172.27.0.4:35193 as sub-topicbind (p4, c1, k30, u'sub-topicbind').
+mosquitto-1  | 1795979733: Client sub-topicbind negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1795979743: New connection from 172.27.0.7:37501 on port 8883.
+mosquitto-1  | 1795979743: New client connected from 172.27.0.7:37501 as sub-unauthorized (p4, c1, k30, u'sub-unauthorized').
+mosquitto-1  | 1795979743: Client sub-unauthorized negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1795979763: Client publisher [172.27.0.6:56757] disconnected.
+mosquitto-1  | 1795979766: Client rogue [172.27.0.3:53745] disconnected.
+mosquitto-1  | 1795979766: Client sub-topicbind [172.27.0.4:35193] disconnected.
+mosquitto-1  | 1795979766: Client sub-authorized-0 [172.27.0.5:59553] disconnected.
+mosquitto-1  | 1795979766: Client sub-unauthorized [172.27.0.7:37501] disconnected.
+mosquitto-1  | 1795979766: Client sub-authorized-1 [172.27.0.5:49851] disconnected.
+mosquitto-1  | 1795979767: mosquitto version 2.1.4 terminating
+mosquitto-1  | 1795979767: Saving in-memory database to /mosquitto/data//mosquitto.db.

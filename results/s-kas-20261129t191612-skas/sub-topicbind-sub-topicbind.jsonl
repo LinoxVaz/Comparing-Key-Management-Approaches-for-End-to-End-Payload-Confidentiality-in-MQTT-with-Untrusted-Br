@@ -1,0 +1,14 @@
+{"ts_ns":1795979782613328263,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"started"}
+{"ts_ns":1795979782667674012,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"subscribed"}
+{"ts_ns":1795979804656007272,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"received","topic":"telemetry/moved","bytes":440}
+{"ts_ns":1795979804656879077,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"crypto_op","op":"verify","duration_ns":168670,"bytes":440}
+{"ts_ns":1795979804656935380,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"key_requested","kid":"kas:telemetry/s0:2:0"}
+{"ts_ns":1795979804656967704,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"ctrl_bytes","direction":"out","bytes":31,"peer":"kas","path":"/key"}
+{"ts_ns":1795979804676532468,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"ctrl_bytes","direction":"in","bytes":182,"peer":"kas","path":"/key"}
+{"ts_ns":1795979804676853739,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"crypto_op","op":"unwrap","duration_ns":298426,"bytes":92}
+{"ts_ns":1795979804676862732,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"key_received","kid":"kas:telemetry/s0:2:0","duration_ns":19925587}
+{"ts_ns":1795979804676867405,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"buffered","kid":"kas:telemetry/s0:2:0","seq":141,"wait_ns":19950490,"outcome":"released"}
+{"ts_ns":1795979804676924774,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"rejected","reason":"decrypt_failed","seq":141,"publisher_id":"publisher","kid":"kas:telemetry/s0:2:0"}
+{"ts_ns":1795979804676927730,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"crypto_op","op":"decrypt","duration_ns":57567,"bytes":319}
+{"ts_ns":1795979817216094624,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"disconnected","reason":"Normal disconnection"}
+{"ts_ns":1795979817216570293,"run_id":"s-kas-20261129t191612-skas","container":"sub-topicbind","role":"subscriber","event":"stopped","received":1}

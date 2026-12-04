@@ -1,0 +1,50 @@
+mosquitto-1  | 1796183076: Info: running mosquitto as user: mosquitto.
+mosquitto-1  | 1796183076: mosquitto version 2.1.4 starting
+mosquitto-1  | 1796183076: Config loaded from /mosquitto/config/mosquitto.conf.
+mosquitto-1  | 1796183076: Bridge support available.
+mosquitto-1  | 1796183076: Persistence support available.
+mosquitto-1  | 1796183076: TLS support available.
+mosquitto-1  | 1796183076: TLS-PSK support available.
+mosquitto-1  | 1796183076: Websockets support available.
+mosquitto-1  | 1796183076: Warning: File /mosquitto/config/acl has world readable permissions. Future versions will refuse to load this file.
+mosquitto-1  | To fix this, use `chmod 0700 /mosquitto/config/acl`.
+mosquitto-1  | 
+mosquitto-1  | 1796183076: Warning: File /mosquitto/config/acl owner is not mosquitto. Future versions will refuse to load this file.To fix this, use `chown mosquitto /mosquitto/config/acl`.
+mosquitto-1  | 
+mosquitto-1  | 1796183076: Warning: File /mosquitto/config/acl group is not mosquitto. Future versions will refuse to load this file.
+mosquitto-1  | 
+mosquitto-1  | 1796183076: Warning: ACL pattern '#' does not contain '%c' or '%u'.
+mosquitto-1  | 1796183076: Plugin builtin-security has registered to receive 'acl-check' events.
+mosquitto-1  | 1796183076: Opening ipv4 listen socket on port 8883.
+mosquitto-1  | 1796183076: Opening ipv6 listen socket on port 8883.
+mosquitto-1  | 1796183076: mosquitto version 2.1.4 running
+mosquitto-1  | 1796183077: New connection from 172.27.0.3:48989 on port 8883.
+mosquitto-1  | 1796183077: New client connected from 172.27.0.3:48989 as publisher (p4, c1, k30, u'publisher').
+mosquitto-1  | 1796183077: Client publisher negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1796183077: New connection from 172.27.0.5:45649 on port 8883.
+mosquitto-1  | 1796183077: New client connected from 172.27.0.5:45649 as sub-revoked (p4, c1, k30, u'sub-revoked').
+mosquitto-1  | 1796183077: Client sub-revoked negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1796183077: New connection from 172.27.0.4:54475 on port 8883.
+mosquitto-1  | 1796183077: New connection from 172.27.0.4:60713 on port 8883.
+mosquitto-1  | 1796183077: New connection from 172.27.0.4:44217 on port 8883.
+mosquitto-1  | 1796183077: New connection from 172.27.0.4:48117 on port 8883.
+mosquitto-1  | 1796183077: New connection from 172.27.0.4:59117 on port 8883.
+mosquitto-1  | 1796183077: New client connected from 172.27.0.4:44217 as sub-authorized-2 (p4, c1, k30, u'sub-authorized-2').
+mosquitto-1  | 1796183077: Client sub-authorized-2 negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1796183077: New client connected from 172.27.0.4:48117 as sub-authorized-3 (p4, c1, k30, u'sub-authorized-3').
+mosquitto-1  | 1796183077: Client sub-authorized-3 negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1796183077: New client connected from 172.27.0.4:60713 as sub-authorized-1 (p4, c1, k30, u'sub-authorized-1').
+mosquitto-1  | 1796183077: Client sub-authorized-1 negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1796183077: New client connected from 172.27.0.4:54475 as sub-authorized-0 (p4, c1, k30, u'sub-authorized-0').
+mosquitto-1  | 1796183077: Client sub-authorized-0 negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1796183077: New client connected from 172.27.0.4:59117 as sub-authorized-4 (p4, c1, k30, u'sub-authorized-4').
+mosquitto-1  | 1796183077: Client sub-authorized-4 negotiated TLSv1.3 cipher TLS_AES_256_GCM_SHA384
+mosquitto-1  | 1796183187: Client publisher [172.27.0.3:48989] disconnected.
+mosquitto-1  | 1796183193: Client sub-revoked [172.27.0.5:45649] disconnected.
+mosquitto-1  | 1796183193: Client sub-authorized-0 [172.27.0.4:54475] disconnected.
+mosquitto-1  | 1796183193: Client sub-authorized-1 [172.27.0.4:60713] disconnected.
+mosquitto-1  | 1796183193: Client sub-authorized-2 [172.27.0.4:44217] disconnected.
+mosquitto-1  | 1796183193: Client sub-authorized-3 [172.27.0.4:48117] disconnected.
+mosquitto-1  | 1796183193: Client sub-authorized-4 [172.27.0.4:59117] disconnected.
+mosquitto-1  | 1796183194: mosquitto version 2.1.4 terminating
+mosquitto-1  | 1796183194: Saving in-memory database to /mosquitto/data//mosquitto.db.

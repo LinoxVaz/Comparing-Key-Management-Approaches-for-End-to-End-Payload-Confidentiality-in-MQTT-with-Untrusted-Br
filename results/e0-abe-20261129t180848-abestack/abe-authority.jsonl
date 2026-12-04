@@ -1,0 +1,5 @@
+{"ts_ns":1795975740064776657,"run_id":"e0-abe-20261129t180848-abestack","container":"abe-authority","role":"abe-authority","event":"crypto_op","op":"abe_setup","duration_ns":46598958,"bytes":1170}
+{"ts_ns":1795975740076978903,"run_id":"e0-abe-20261129t180848-abestack","container":"abe-authority","role":"abe-authority","event":"started"}
+{"ts_ns":1795975740091691706,"run_id":"e0-abe-20261129t180848-abestack","container":"abe-authority","role":"abe-authority","event":"ctrl_bytes","direction":"in","bytes":366,"peer":"registry","path":"/members?epoch=0"}
+{"ts_ns":1795975740114788565,"run_id":"e0-abe-20261129t180848-abestack","container":"abe-authority","role":"abe-authority","event":"crypto_op","op":"abe_keygen","duration_ns":23067889,"bytes":1494,"subject":"sub-authorized-0","member_version":0}
+{"ts_ns":1795975740114794995,"run_id":"e0-abe-20261129t180848-abestack","container":"abe-authority","role":"abe-authority","event":"userkeys_issued","member_version":0,"n":1,"duration_ns":23067889,"bytes":1494,"reason":"initial"}

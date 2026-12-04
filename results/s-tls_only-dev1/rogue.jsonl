@@ -1,0 +1,9 @@
+{"ts_ns":1795979080984463766,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"started"}
+{"ts_ns":1795979081039239067,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
+{"ts_ns":1795979081039376692,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"offline_session","subscribed":true,"client_id":"rogue-offline"}
+{"ts_ns":1795979081087058841,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"subscribed","topic":"#"}
+{"ts_ns":1795979097025440820,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"injected","round":0,"case":"replay","topic":"telemetry/s0","publisher_id":"publisher","seq":149,"bytes":256}
+{"ts_ns":1795979097076567415,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"injected","round":0,"case":"forged_plaintext","topic":"telemetry/s0","publisher_id":"publisher","seq":1000000000,"bytes":256}
+{"ts_ns":1795979097127281253,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"injected","round":0,"case":"moved_topic","topic":"telemetry/moved","publisher_id":"publisher","seq":147,"bytes":256}
+{"ts_ns":1795979114777865001,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
+{"ts_ns":1795979114808077162,"run_id":"s-tls_only-dev1","container":"rogue","role":"rogue","event":"stopped","captured":253,"injected":3}

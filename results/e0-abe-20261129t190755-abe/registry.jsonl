@@ -1,0 +1,14 @@
+{"ts_ns":1795979285912932002,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"started"}
+{"ts_ns":1795979285922859728,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"notifier_warm_retry","error":"ConnectError"}
+{"ts_ns":1795979286178278562,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":740,"peer":"abe-authority","path":"/members"}
+{"ts_ns":1795979286328526191,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":174,"peer":"abe-authority","path":"/authorized"}
+{"ts_ns":1795979286355619273,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":174,"peer":"abe-authority","path":"/authorized"}
+{"ts_ns":1795979286368859156,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":173,"peer":"abe-authority","path":"/authorized"}
+{"ts_ns":1795979286372864440,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":174,"peer":"abe-authority","path":"/authorized"}
+{"ts_ns":1795979286375202297,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":174,"peer":"abe-authority","path":"/authorized"}
+{"ts_ns":1795979286381091162,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":174,"peer":"abe-authority","path":"/authorized"}
+{"ts_ns":1795979286383176994,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":174,"peer":"abe-authority","path":"/authorized"}
+{"ts_ns":1795979286406437543,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":173,"peer":"abe-authority","path":"/authorized"}
+{"ts_ns":1795979286427776743,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"ctrl_bytes","direction":"in","bytes":22,"peer":"abe-authority","path":"/"}
+{"ts_ns":1795979286427797032,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"notifier_warm","url":"https://abe-authority:8443"}
+{"ts_ns":1795979334769220336,"run_id":"e0-abe-20261129t190755-abe","container":"registry","role":"registry","event":"stopped"}
