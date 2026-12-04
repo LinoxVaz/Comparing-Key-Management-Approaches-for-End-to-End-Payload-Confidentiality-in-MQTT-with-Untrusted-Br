@@ -1,0 +1,9 @@
+{
+  "run_id": "pilot-e0-tls_only-n5-r02",
+  "exit_codes": {
+    "publisher": 0,
+    "sub-authorized": 0
+  },
+  "ok": true,
+  "finished_ns": 1796143559684263300
+}

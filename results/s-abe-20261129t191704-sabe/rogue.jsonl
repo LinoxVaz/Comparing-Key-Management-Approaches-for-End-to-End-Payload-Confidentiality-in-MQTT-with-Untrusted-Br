@@ -1,0 +1,15 @@
+{"ts_ns":1795979835276814536,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"started"}
+{"ts_ns":1795979835335993456,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
+{"ts_ns":1795979835336116515,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"offline_session","subscribed":true,"client_id":"rogue-offline"}
+{"ts_ns":1795979835383911576,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"subscribed","topic":"#"}
+{"ts_ns":1795979853447272410,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"replay","topic":"telemetry/s0","publisher_id":"publisher","seq":149,"bytes":440}
+{"ts_ns":1795979853497966923,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"ct_bitflip","topic":"telemetry/s0","publisher_id":"publisher","seq":148,"bytes":440}
+{"ts_ns":1795979853549409125,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"sig_bitflip","topic":"telemetry/s0","publisher_id":"publisher","seq":147,"bytes":440}
+{"ts_ns":1795979853616102989,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"seq_modified","topic":"telemetry/s0","publisher_id":"publisher","seq":1000000146,"bytes":443}
+{"ts_ns":1795979853667019479,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"kid_modified","topic":"telemetry/s0","publisher_id":"publisher","seq":145,"bytes":443}
+{"ts_ns":1795979853717832153,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"resigned_rogue","topic":"telemetry/s0","publisher_id":"rogue","seq":144,"bytes":436}
+{"ts_ns":1795979853769094592,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"forged_as_publisher","topic":"telemetry/s0","publisher_id":"publisher","seq":143,"bytes":440}
+{"ts_ns":1795979853820584042,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"truncated","topic":"telemetry/s0","publisher_id":null,"seq":null,"bytes":220}
+{"ts_ns":1795979853871853183,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"injected","round":0,"case":"moved_topic","topic":"telemetry/moved","publisher_id":"publisher","seq":141,"bytes":440}
+{"ts_ns":1795979869137554182,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
+{"ts_ns":1795979869185388042,"run_id":"s-abe-20261129t191704-sabe","container":"rogue","role":"rogue","event":"stopped","captured":263,"injected":9}

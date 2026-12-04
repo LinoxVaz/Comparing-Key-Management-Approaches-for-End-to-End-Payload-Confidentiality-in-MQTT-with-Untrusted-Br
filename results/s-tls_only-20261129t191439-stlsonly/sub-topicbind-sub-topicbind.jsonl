@@ -1,0 +1,6 @@
+{"ts_ns":1795979688953864080,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"sub-topicbind","role":"subscriber","event":"started"}
+{"ts_ns":1795979689010570348,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"sub-topicbind","role":"subscriber","event":"subscribed"}
+{"ts_ns":1795979708701149548,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"sub-topicbind","role":"subscriber","event":"received","topic":"telemetry/moved","bytes":256}
+{"ts_ns":1795979708701617026,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"sub-topicbind","role":"subscriber","event":"accepted","msg_id":"bf8defe2-672b-5278-919e-973f4537ce49","seq":147,"publisher_id":"publisher","kid":null}
+{"ts_ns":1795979724297167232,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"sub-topicbind","role":"subscriber","event":"disconnected","reason":"Normal disconnection"}
+{"ts_ns":1795979724297387877,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"sub-topicbind","role":"subscriber","event":"stopped","received":1}
