@@ -1,3 +1,0 @@
-{"ts_ns":1795975739821566255,"run_id":"e0-abe-20261129t180848-abestack","container":"registry","role":"registry","event":"started"}
-{"ts_ns":1795975740090831728,"run_id":"e0-abe-20261129t180848-abestack","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":366,"peer":"abe-authority","path":"/members"}
-{"ts_ns":1795975743234315635,"run_id":"e0-abe-20261129t180848-abestack","container":"registry","role":"registry","event":"stopped"}

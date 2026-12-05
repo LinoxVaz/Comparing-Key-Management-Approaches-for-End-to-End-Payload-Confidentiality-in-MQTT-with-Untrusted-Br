@@ -1,3 +1,0 @@
-{"ts_ns":1795979081185038049,"run_id":"s-tls_only-dev1","container":"registry","role":"registry","event":"started"}
-{"ts_ns":1795979097025639630,"run_id":"s-tls_only-dev1","container":"registry","role":"registry","event":"scenario_event_ignored","t":15.0,"name":"inject"}
-{"ts_ns":1795979116703558329,"run_id":"s-tls_only-dev1","container":"registry","role":"registry","event":"stopped"}

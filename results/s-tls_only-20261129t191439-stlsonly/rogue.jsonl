@@ -1,9 +1,0 @@
-{"ts_ns":1795979688821748139,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"started"}
-{"ts_ns":1795979688874694738,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
-{"ts_ns":1795979688874861274,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"offline_session","subscribed":true,"client_id":"rogue-offline"}
-{"ts_ns":1795979688922951979,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"subscribed","topic":"#"}
-{"ts_ns":1795979708558219240,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"injected","round":0,"case":"replay","topic":"telemetry/s0","publisher_id":"publisher","seq":149,"bytes":256}
-{"ts_ns":1795979708609069797,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"injected","round":0,"case":"forged_plaintext","topic":"telemetry/s0","publisher_id":"publisher","seq":1000000000,"bytes":256}
-{"ts_ns":1795979708659774056,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"injected","round":0,"case":"moved_topic","topic":"telemetry/moved","publisher_id":"publisher","seq":147,"bytes":256}
-{"ts_ns":1795979721558246634,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
-{"ts_ns":1795979721583369380,"run_id":"s-tls_only-20261129t191439-stlsonly","container":"rogue","role":"rogue","event":"stopped","captured":226,"injected":3}

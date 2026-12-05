@@ -1,7 +1,0 @@
-{"ts_ns":1796143342495919561,"run_id":"pilot-s-abe-r01","container":"rogue","role":"rogue","event":"started"}
-{"ts_ns":1796143342951552151,"run_id":"pilot-s-abe-r01","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
-{"ts_ns":1796143342952467282,"run_id":"pilot-s-abe-r01","container":"rogue","role":"rogue","event":"store_session_parked"}
-{"ts_ns":1796143343353186991,"run_id":"pilot-s-abe-r01","container":"rogue","role":"rogue","event":"recorder_subscribed"}
-{"ts_ns":1796143343353223552,"run_id":"pilot-s-abe-r01","container":"rogue","role":"rogue","event":"injection_skipped","reason":"not_enough_captured","captured":0}
-{"ts_ns":1796143397215859759,"run_id":"pilot-s-abe-r01","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
-{"ts_ns":1796143398746571679,"run_id":"pilot-s-abe-r01","container":"rogue","role":"rogue","event":"stopped","captured":393,"injected":0}

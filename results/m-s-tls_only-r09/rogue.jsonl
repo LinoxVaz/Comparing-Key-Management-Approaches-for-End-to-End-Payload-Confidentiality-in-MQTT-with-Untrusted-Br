@@ -1,7 +1,0 @@
-{"ts_ns":1796199797482571964,"run_id":"m-s-tls_only-r09","container":"rogue","role":"rogue","event":"started"}
-{"ts_ns":1796199797545703549,"run_id":"m-s-tls_only-r09","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
-{"ts_ns":1796199797545851212,"run_id":"m-s-tls_only-r09","container":"rogue","role":"rogue","event":"store_session_parked"}
-{"ts_ns":1796199797605193796,"run_id":"m-s-tls_only-r09","container":"rogue","role":"rogue","event":"recorder_subscribed"}
-{"ts_ns":1796199827392881631,"run_id":"m-s-tls_only-r09","container":"rogue","role":"rogue","event":"injection_skipped","reason":"tls_only","captured":101}
-{"ts_ns":1796199886639837841,"run_id":"m-s-tls_only-r09","container":"rogue","role":"rogue","event":"disconnected","reason":"Normal disconnection"}
-{"ts_ns":1796199886870558131,"run_id":"m-s-tls_only-r09","container":"rogue","role":"rogue","event":"stopped","captured":588,"injected":0}

@@ -3,3 +3,13 @@ __pycache__/
 .superpowers/
 *.pyc
 .venv/
+
+# Experiment data: per-run working dirs hold the test PKI's private keys; raw logs and
+# captures are large and are shared as zips outside git (README "Collected data sets").
+results/
+runs/
+runs_*/
+archive/
+results_*/**/*.jsonl
+results_*/**/*.bin
+results_*/**/*.zip

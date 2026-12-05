@@ -1,6 +1,0 @@
-run_id,approach,test,expected,observed,pass
-pilot-s-abe-r01,abe,S1a_capture,canary=0; telemetry records >= published,canary=0 telemetry_records=390 published=390,pass
-pilot-s-abe-r01,abe,S1b_mosquitto_db,canary=0; parked session; queued >= published,canary=0 queued=393 parked=True published=390,pass
-pilot-s-abe-r01,abe,S2_unauthorized,accepted=0; no key; refusal evidence; genuine messages key_unavailable,received=295 accepted=0 keys=0 evidence=24 genuine_reasons=['key_unavailable'],pass
-pilot-s-abe-r01,abe,S3_injections,>0,0,fail
-pilot-s-abe-r01,abe,S3_no_extra_accepts,no duplicate or unknown accepted msg_id,sub-authorized-sub-authorized-0:missing=13 sub-authorized-sub-authorized-1:missing=14 sub-authorized-sub-authorized-2:missing=14 sub-authorized-sub-authorized-3:missing=15 sub-authorized-sub-authorized-4:missing=15,pass

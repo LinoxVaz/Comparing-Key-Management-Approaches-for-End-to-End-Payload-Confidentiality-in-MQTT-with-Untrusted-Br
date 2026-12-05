@@ -1,4 +1,0 @@
-{"ts_ns":1795979355198655590,"run_id":"e0-kas-20261129t190905-kasstack","container":"kas","role":"kas","event":"started","rotate_on_revoke":false}
-{"ts_ns":1795979355198694789,"run_id":"e0-kas-20261129t190905-kasstack","container":"kas","role":"kas","event":"rotation_started","epoch":0,"reason":"initial"}
-{"ts_ns":1795979355198699446,"run_id":"e0-kas-20261129t190905-kasstack","container":"kas","role":"kas","event":"crypto_op","op":"dek_gen","duration_ns":1973,"bytes":32}
-{"ts_ns":1795979355198706083,"run_id":"e0-kas-20261129t190905-kasstack","container":"kas","role":"kas","event":"epoch_created","epoch":0,"reason":"initial","duration_ns":11888}

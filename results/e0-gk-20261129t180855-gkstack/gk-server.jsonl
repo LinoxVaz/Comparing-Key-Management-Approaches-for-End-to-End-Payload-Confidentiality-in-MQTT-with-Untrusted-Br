@@ -1,7 +1,0 @@
-{"ts_ns":1795975746410077484,"run_id":"e0-gk-20261129t180855-gkstack","container":"gk-server","role":"gk-server","event":"started"}
-{"ts_ns":1795975746410115039,"run_id":"e0-gk-20261129t180855-gkstack","container":"gk-server","role":"gk-server","event":"rotation_started","epoch":0,"reason":"initial"}
-{"ts_ns":1795975746410119857,"run_id":"e0-gk-20261129t180855-gkstack","container":"gk-server","role":"gk-server","event":"crypto_op","op":"dek_gen","duration_ns":2103,"bytes":32}
-{"ts_ns":1795975746424033355,"run_id":"e0-gk-20261129t180855-gkstack","container":"gk-server","role":"gk-server","event":"ctrl_bytes","direction":"in","bytes":366,"peer":"registry","path":"/members?epoch=0"}
-{"ts_ns":1795975746426382941,"run_id":"e0-gk-20261129t180855-gkstack","container":"gk-server","role":"gk-server","event":"crypto_op","op":"wrap","duration_ns":1934561,"bytes":92,"subject":"publisher","epoch":0}
-{"ts_ns":1795975746426470487,"run_id":"e0-gk-20261129t180855-gkstack","container":"gk-server","role":"gk-server","event":"crypto_op","op":"wrap","duration_ns":75749,"bytes":92,"subject":"sub-authorized-0","epoch":0}
-{"ts_ns":1795975746426474172,"run_id":"e0-gk-20261129t180855-gkstack","container":"gk-server","role":"gk-server","event":"rotation_wrapped","epoch":0,"n":2,"duration_ns":2010310,"bytes":184}

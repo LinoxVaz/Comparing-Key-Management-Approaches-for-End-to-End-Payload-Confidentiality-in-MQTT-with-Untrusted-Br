@@ -1,3 +1,0 @@
-{"ts_ns":1795975746285717534,"run_id":"e0-gk-20261129t180855-gkstack","container":"registry","role":"registry","event":"started"}
-{"ts_ns":1795975746423143139,"run_id":"e0-gk-20261129t180855-gkstack","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":366,"peer":"gk-server","path":"/members"}
-{"ts_ns":1795975749699261928,"run_id":"e0-gk-20261129t180855-gkstack","container":"registry","role":"registry","event":"stopped"}

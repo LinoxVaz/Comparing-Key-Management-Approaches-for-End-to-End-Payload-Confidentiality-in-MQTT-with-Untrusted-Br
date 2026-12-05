@@ -1,6 +1,0 @@
-{"ts_ns":1795979081112944577,"run_id":"s-tls_only-dev1","container":"sub-topicbind","role":"subscriber","event":"started"}
-{"ts_ns":1795979081166991918,"run_id":"s-tls_only-dev1","container":"sub-topicbind","role":"subscriber","event":"subscribed"}
-{"ts_ns":1795979097166638787,"run_id":"s-tls_only-dev1","container":"sub-topicbind","role":"subscriber","event":"received","topic":"telemetry/moved","bytes":256}
-{"ts_ns":1795979097166928081,"run_id":"s-tls_only-dev1","container":"sub-topicbind","role":"subscriber","event":"accepted","msg_id":"bf8defe2-672b-5278-919e-973f4537ce49","seq":147,"publisher_id":"publisher","kid":null}
-{"ts_ns":1795979114792890207,"run_id":"s-tls_only-dev1","container":"sub-topicbind","role":"subscriber","event":"disconnected","reason":"Normal disconnection"}
-{"ts_ns":1795979114793076269,"run_id":"s-tls_only-dev1","container":"sub-topicbind","role":"subscriber","event":"stopped","received":1}

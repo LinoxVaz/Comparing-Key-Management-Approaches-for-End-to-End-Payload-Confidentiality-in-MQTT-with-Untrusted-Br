@@ -1,9 +1,0 @@
-{"ts_ns":1796184406821472118,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"started"}
-{"ts_ns":1796184406835800832,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"ctrl_bytes","direction":"in","bytes":22,"peer":"gk-server","path":"/"}
-{"ts_ns":1796184406835827112,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"notifier_warm","url":"https://gk-server:8443"}
-{"ts_ns":1796184407287988524,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":3929,"peer":"gk-server","path":"/members"}
-{"ts_ns":1796184459044943179,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":3929,"peer":"gk-server","path":"/members"}
-{"ts_ns":1796184487848581161,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":3929,"peer":"gk-server","path":"/members"}
-{"ts_ns":1796184517881157490,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":3929,"peer":"gk-server","path":"/members"}
-{"ts_ns":1796184545134056740,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"ctrl_bytes","direction":"out","bytes":3929,"peer":"gk-server","path":"/members"}
-{"ts_ns":1796184573833763954,"run_id":"m-e0-gk-n20-r05","container":"registry","role":"registry","event":"stopped"}
