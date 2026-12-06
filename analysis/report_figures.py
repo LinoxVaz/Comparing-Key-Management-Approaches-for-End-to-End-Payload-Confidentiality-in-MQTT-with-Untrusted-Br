@@ -2,14 +2,15 @@
 
     python analysis/report_data.py && python analysis/report_figures.py [--host Luis]
 
-Fig. 1  P95 latency vs N: all messages | 2 s after a rotation             (E0-A / E0-B)
-Fig. 2  Key-update overhead vs N: distribution lag | control bytes        (E0-B)
-Fig. 3  Cost of key operations vs N (isolated microbenchmark)            (E0-B / E1)
-Fig. 4  Revocation exposure per mode, with the 10 individual runs        (E1)
+Fig. 1  P95 latency per N: all messages | 2 s after a rotation           (E0-A / E0-B)
+Fig. 2  Key-update overhead per N: distribution lag | control traffic    (E0-B)
+Fig. 3  Cost of key operations per N (isolated microbenchmark)          (E0-B / E1)
+Fig. 4  Revocation exposure per mode: mean, 95 % CI and the 10 runs     (E1)
 
-Colour follows the approach (fixed order, reference palette slots 1-3; the plaintext
-baseline is neutral grey). Every series also has its own marker and a direct label, so
-identity never depends on colour alone (print, colour-vision deficiency).
+Design: N is categorical (5, 20, 50 evenly spaced); log axes carry plain-number ticks;
+overlapping approaches are offset sideways; every explanation lives in the legend, never
+inside the plot area. Colour follows the approach (fixed order); each approach also has its
+own marker, so the figures survive grey-scale print.
 """
 from __future__ import annotations
 
@@ -21,7 +22,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
-from matplotlib.ticker import FixedLocator, LogLocator, NullFormatter  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
+from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "report_data"
@@ -29,48 +32,66 @@ DATA = ROOT / "report_data"
 COLOR = {"gk": "#257de0", "kas": "#f47230", "abe": "#00b894", "tls_only": "#8a8a8a"}
 MARKER = {"gk": "o", "kas": "s", "abe": "^", "tls_only": "D"}
 LABEL = {"gk": "GK", "kas": "KAS", "abe": "CP-ABE", "tls_only": "TLS-only"}
-INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+DODGE = {"tls_only": -0.15, "gk": -0.05, "kas": 0.05, "abe": 0.15}
+INK, INK2, GRID, AXIS, SHADE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#f1f1f1"
 COL_W = 3.5  # IEEE single column, inches
 NS = [5, 20, 50]
 
 plt.rcParams.update({
     "font.family": "sans-serif", "font.sans-serif": ["Arial", "DejaVu Sans"],
     "font.size": 7.5, "axes.titlesize": 7.5, "axes.labelsize": 7.5,
-    "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 7,
+    "xtick.labelsize": 7, "ytick.labelsize": 7, "legend.fontsize": 6.8,
     "axes.edgecolor": AXIS, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
     "axes.titlecolor": INK, "axes.spines.top": False, "axes.spines.right": False,
     "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.5, "axes.axisbelow": True,
-    "lines.linewidth": 1.5, "lines.markersize": 4.5, "savefig.dpi": 300, "pdf.fonttype": 42,
+    "lines.linewidth": 1.4, "lines.markersize": 4.5, "savefig.dpi": 300, "pdf.fonttype": 42,
+    "legend.frameon": False, "legend.handlelength": 1.8, "legend.columnspacing": 1.0,
 })
 
 
-def _n_axis(ax):
-    ax.set_xscale("log")
-    ax.xaxis.set_major_locator(FixedLocator(NS))
-    ax.xaxis.set_minor_formatter(NullFormatter())
-    ax.set_xticklabels([str(n) for n in NS])
-    ax.set_xlim(4, 64)
+def _plain(v, _pos=None) -> str:
+    """Tick label without powers of ten: 0.1, 1, 10, 1,000."""
+    if v >= 1:
+        return f"{v:,.0f}"
+    return f"{v:g}"
+
+
+def _log_y(ax, ticks):
+    ax.set_yscale("log")
+    ax.yaxis.set_major_locator(FixedLocator(ticks))
+    ax.yaxis.set_minor_locator(NullLocator())
+    ax.yaxis.set_major_formatter(FuncFormatter(_plain))
+    ax.set_ylim(ticks[0], ticks[-1])
+
+
+def _n_axis(ax, shade=True):
+    ax.set_xticks(range(len(NS)), [str(n) for n in NS])
+    ax.set_xlim(-0.45, len(NS) - 0.55)
     ax.set_xlabel("Subscribers $N$")
     ax.grid(axis="x", visible=False)
+    if shade:  # N = 50: the single-process subscriber emulator is CPU-saturated
+        ax.axvspan(1.5, 2.55, color=SHADE, zorder=0, lw=0)
 
 
-def _saturation(ax):
-    """N = 50: the subscriber emulator is CPU-saturated (threats to validity)."""
-    ax.axvspan(35, 64, color="#f3f3f3", zorder=0, lw=0)
-
-
-def _series(ax, d, approach, metric, label_end=True, dy=1.0):
+def _series(ax, d, approach, metric, scale=1.0, ls=None):
     s = d[(d["approach"] == approach) & (d["metric"] == metric)].sort_values("n_subscribers")
     if s.empty:
         return
-    x, y = s["n_subscribers"], s["mean"]
-    err = [(y - s["ci95_low"]).clip(lower=0), (s["ci95_high"] - y).clip(lower=0)]
-    ax.errorbar(x, y, yerr=err, color=COLOR[approach], marker=MARKER[approach], capsize=2,
-                elinewidth=0.8, capthick=0.8, markeredgecolor="white", markeredgewidth=0.6,
-                ls="--" if approach == "tls_only" else "-", label=LABEL[approach], zorder=3)
-    if label_end:
-        ax.annotate(LABEL[approach], (x.iloc[-1], y.iloc[-1] * dy), xytext=(4, 0),
-                    textcoords="offset points", va="center", fontsize=6.5, color=INK)
+    x = [NS.index(n) + DODGE[approach] for n in s["n_subscribers"]]
+    y = s["mean"] * scale
+    err = [(y - s["ci95_low"] * scale).clip(lower=0), (s["ci95_high"] * scale - y).clip(lower=0)]
+    ax.errorbar(x, y, yerr=err, color=COLOR[approach], marker=MARKER[approach], capsize=1.8,
+                elinewidth=0.8, capthick=0.8, markeredgecolor="white", markeredgewidth=0.5,
+                ls=ls or ("--" if approach == "tls_only" else "-"), zorder=3)
+
+
+def _handle(approach, ls=None, label=None, marker=None):
+    return Line2D([], [], color=COLOR[approach], marker=marker or MARKER[approach],
+                  markeredgecolor="white", markeredgewidth=0.5,
+                  ls=ls or ("--" if approach == "tls_only" else "-"), label=label or LABEL[approach])
+
+
+SATURATED = Patch(facecolor=SHADE, edgecolor="none", label="$N=50$: emulator saturated")
 
 
 def _save(fig, out: Path, name: str):
@@ -79,95 +100,80 @@ def _save(fig, out: Path, name: str):
     plt.close(fig)
 
 
+# ---------------------------------------------------------------------------- Fig. 1
 def fig_latency(host, out):
     a = pd.read_csv(DATA / "long" / "e0a_latency.csv")
     b = pd.read_csv(DATA / "long" / "e0b_rotation.csv")
     a, b = a[a.host == host], b[b.host == host]
-    fig, (l, r) = plt.subplots(1, 2, figsize=(COL_W, 1.85), sharey=True)
+    fig, (l, r) = plt.subplots(1, 2, figsize=(COL_W, 2.15), sharey=True)
     for ax in (l, r):
-        _saturation(ax)
         _n_axis(ax)
-        ax.set_yscale("log")
-    # labels for the left panel: the three protected lines overlap, so one shared label
+    _log_y(l, [10, 30, 100, 300, 1000, 3000, 10000])
     for ap in ["tls_only", "gk", "kas", "abe"]:
-        _series(l, a, ap, "lat_p95_ms", label_end=False)
-    l.text(4.4, 2200, "GK, KAS, CP-ABE overlap\nat N = 5 and 20", fontsize=6.0, color=INK2,
-           va="center")
-    dys = {"gk": 0.8, "kas": 1.25, "abe": 1.0}
+        _series(l, a, ap, "lat_p95_ms")
     for ap in ["gk", "kas", "abe"]:
-        _series(r, b, ap, "lat_post_rot_p95_ms", dy=dys[ap])
+        _series(r, b, ap, "lat_post_rot_p95_ms")
     l.set_title("(a) All messages")
     r.set_title("(b) 2 s after a key rotation")
     l.set_ylabel("P95 latency (ms)")
-    l.set_ylim(15, 8000)
-    for ax in (l, r):
-        ax.text(48, 16.5, "emulator\nsaturated", fontsize=5.5, color=INK2, ha="center",
-                va="bottom")
-    h, lab = r.get_legend_handles_labels()
-    th, tl = l.get_legend_handles_labels()
-    fig.legend([th[tl.index("TLS-only")]] + h, ["TLS-only"] + lab, loc="upper center", ncol=4,
-               frameon=False, bbox_to_anchor=(0.5, 1.10), handlelength=1.8, columnspacing=1.2)
-    fig.tight_layout(w_pad=0.6)
+    handles = [_handle(ap) for ap in ["tls_only", "gk", "kas", "abe"]] + [SATURATED]
+    fig.legend(handles=handles, loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.14))
+    fig.tight_layout(w_pad=0.8)
     _save(fig, out, "fig1_latency_p95")
 
 
+# ---------------------------------------------------------------------------- Fig. 2
 def fig_overhead(host, out):
     b = pd.read_csv(DATA / "long" / "e0b_rotation.csv")
     b = b[b.host == host]
-    fig, (l, r) = plt.subplots(1, 2, figsize=(COL_W, 1.75))
+    fig, (l, r) = plt.subplots(1, 2, figsize=(COL_W, 2.05))
     for ax in (l, r):
-        _saturation(ax)
         _n_axis(ax)
-        ax.set_yscale("log")
-    dl = {"gk": 1.0, "kas": 1.0, "abe": 1.0}
+    _log_y(l, [10, 30, 100, 300, 1000, 3000, 10000])
+    _log_y(r, [1, 3, 10, 30, 100])
     for ap in ["gk", "kas", "abe"]:
-        _series(l, b, ap, "distribution_lag_ms", dy=dl[ap])
-        s = b[(b.approach == ap) & (b.metric == "ctrl_bytes_per_rotation")].copy()
-        s[["mean", "ci95_low", "ci95_high"]] = s[["mean", "ci95_low", "ci95_high"]] / 1024
-        _series(r, s, ap, "ctrl_bytes_per_rotation", label_end=(ap == "abe"))
-    r.annotate("GK ≈ KAS", (50, 20.5), xytext=(4, 0), textcoords="offset points", va="center",
-               fontsize=6.5, color=INK)
-    l.set_ylim(5, 9000)
-    r.set_ylim(1.5, 150)
+        _series(l, b, ap, "distribution_lag_ms")
+        _series(r, b, ap, "ctrl_bytes_per_rotation", scale=1 / 1024)
     l.set_title("(a) Distribution lag")
-    l.set_ylabel("ms (log)")
+    l.set_ylabel("Time (ms)")
     r.set_title("(b) Control traffic per rotation")
-    r.set_ylabel("KiB (log)")
-    h, lab = l.get_legend_handles_labels()
-    fig.legend(h, lab, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.10),
-               handlelength=1.8)
-    fig.tight_layout(w_pad=1.2)
+    r.set_ylabel("Traffic (KiB)")
+    handles = [_handle(ap) for ap in ["gk", "kas", "abe"]] + [SATURATED]
+    fig.legend(handles=handles, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.08))
+    fig.tight_layout(w_pad=1.0)
     _save(fig, out, "fig2_key_update_overhead")
 
 
+# ---------------------------------------------------------------------------- Fig. 3
 def fig_keyops(host, out):
     d = pd.read_csv(DATA / "long" / "bench.csv")
     d = d[d.host == host]
-    fig, ax = plt.subplots(figsize=(COL_W, 2.0))
-    _n_axis(ax)
-    ax.set_yscale("log")
-    g = d[d.bench == "gk_rotation"].sort_values("n")
-    rev = d[d.bench == "abe_revocation"].sort_values("n")
+    gk = d[d.bench == "gk_rotation"].set_index("n")["median_ms"]
+    rev = d[d.bench == "abe_revocation"].set_index("n")["median_ms"]
     enc = float(d.loc[d.bench == "abe_encap", "median_ms"].iloc[0])
     wrap = float(d.loc[d.bench == "kas_request_wrap", "median_ms"].iloc[0])
-    style = dict(markeredgecolor="white", markeredgewidth=0.6, zorder=3)
-    ax.plot(g.n, g.median_ms, color=COLOR["gk"], marker="o", lw=3.2, ms=6.5, **style)
-    ax.plot(NS, [wrap * n for n in NS], color=COLOR["kas"], marker="s", ls="--", lw=1.3, **style)
-    ax.plot(NS, [enc] * 3, color=COLOR["abe"], marker="^", **style)
-    ax.plot(rev.n, rev.median_ms, color=COLOR["abe"], marker="v", ls=":", **style)
-    notes = [(8, 0.17, "GK rotation: DEK + $N$ wraps (solid)\n"
-              "KAS: $N$ × per-request wrap, derived (dashed)"),
-             (4.4, enc * 2.4, "CP-ABE rotation: 1 encapsulation, independent of $N$"),
-             (4.4, 2600, "CP-ABE revocation: user keys for $N{-}1$ members (dotted)")]
-    for x, y, t in notes:
-        ax.text(x, y, t, va="center", ha="left", fontsize=6.3, color=INK)
-    ax.set_ylabel("Median time (ms, log)")
-    ax.set_xlim(4, 64)
-    ax.set_ylim(0.05, 8000)
+    fig, ax = plt.subplots(figsize=(COL_W, 2.25))
+    _n_axis(ax, shade=False)
+    _log_y(ax, [0.1, 1, 10, 100, 1000, 10000])
+    st = dict(markeredgecolor="white", markeredgewidth=0.5, zorder=3)
+    series = [
+        ("gk", [gk[n] for n in NS], "o", "-", -0.06, "GK rotation (DEK + $N$ wraps)"),
+        ("kas", [wrap * n for n in NS], "s", "--", 0.06, "KAS: $N$ × per-request wrap (derived)"),
+        ("abe", [enc] * 3, "^", "-", 0.0, "CP-ABE rotation (one encapsulation)"),
+        ("abe", [rev[n] for n in NS], "v", ":", 0.0, "CP-ABE revocation ($N{-}1$ user keys)"),
+    ]
+    handles = []
+    for ap, ys, mk, ls, dx, lab in series:
+        ax.plot([i + dx for i in range(3)], ys, color=COLOR[ap], marker=mk, ls=ls, **st)
+        handles.append(_handle(ap, ls=ls, label=lab, marker=mk))
+    ax.set_ylabel("Median time (ms)")
+    fig.legend(handles=handles, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.17),
+               handlelength=2.4)
     fig.tight_layout()
     _save(fig, out, "fig3_key_operation_cost")
 
 
+# ---------------------------------------------------------------------------- Fig. 4
 def fig_exposure(host, out):
     e = pd.read_csv(DATA / "long" / "e1_revocation.csv")
     runs = pd.read_csv(DATA / "e1_runs.csv")
@@ -177,36 +183,50 @@ def fig_exposure(host, out):
     names = {"GK": "GK", "KAS rotate TTL15": "KAS, rotate, TTL 15 s",
              "KAS rotate TTL30": "KAS, rotate, TTL 30 s", "CP-ABE": "CP-ABE",
              "KAS cached TTL15": "KAS, cached, TTL 15 s", "KAS cached TTL30": "KAS, cached, TTL 30 s"}
-    ap_of = lambda m: "gk" if m == "GK" else "abe" if m == "CP-ABE" else "kas"
-    fig, ax = plt.subplots(figsize=(COL_W, 1.95))
-    floor = 1e-3  # log axis: exposures below 1 ms are drawn at the floor
+    ap_of = {"GK": "gk", "CP-ABE": "abe"}
+    # analytic bound for cached keys: min(fetch + TTL, epoch end) - revoke
+    # (key fetched at the epoch start, 30 s; epoch end 60 s; revocation 40.05 s)
+    bound = {"KAS cached TTL15": 30 + 15 - 40.05, "KAS cached TTL30": min(30 + 30, 60) - 40.05}
+    ZERO, LO, HI = 3e-4, 7e-4, 40  # runs with no exposure sit at ZERO, left of an axis break
+    fig, ax = plt.subplots(figsize=(COL_W, 2.2))
     for i, m in enumerate(order):
-        s = e[(e.e1_mode == m)]
-        mean = float(s.loc[s.metric == "exposure_s", "mean"].iloc[0])
-        msgs = float(s.loc[s.metric == "exposure_msgs", "mean"].iloc[0])
-        ap = ap_of(m)
-        ax.barh(i, max(mean, floor) - floor, left=floor, height=0.55, color=COLOR[ap],
-                alpha=0.85, lw=0, zorder=2)
-        pts = runs.loc[runs.e1_mode == m, "exposure_s"].clip(lower=floor)
-        ax.scatter(pts, [i] * len(pts), s=6, color=INK, alpha=0.6, lw=0, zorder=3)
-        right = max(mean, float(pts.max()), floor)
-        txt = f"{mean:.3g} s · {msgs:.3g} msg" if mean >= 0.1 else f"{mean * 1000:.0f} ms · {msgs:.1f} msg"
-        if "cached" in m:
-            right = max(right, 30 + (15 if "15" in m else 30) - 40.05, 19.95 if "30" in m else 0)
-        ax.annotate(txt, (right, i), xytext=(6, 0), textcoords="offset points",
-                    va="center", fontsize=6.3, color=INK)
-    # analytic bound for the cached modes: min(fetch + TTL, epoch end) - revoke (fetch ~ 30 s,
-    # epoch end 60 s, revoke 40.05 s)
-    for i, b in ((4, 30 + 15 - 40.05), (5, min(30 + 30, 60) - 40.05)):
-        ax.plot([b, b], [i - 0.4, i + 0.4], color=INK, lw=1.2, zorder=4)
+        ap = ap_of.get(m, "kas")
+        s = e[e.e1_mode == m].set_index("metric")
+        mean, lo, hi = s.loc["exposure_s", ["mean", "ci95_low", "ci95_high"]]
+        pts = runs.loc[runs.e1_mode == m, "exposure_s"]
+        ax.scatter(pts.where(pts > 0, ZERO), [i + 0.22] * len(pts), s=7, color=COLOR[ap],
+                   alpha=0.55, lw=0, zorder=2)
+        ax.errorbar(mean, i, xerr=[[mean - max(lo, LO)], [hi - mean]], fmt=MARKER[ap], ms=5,
+                    color=COLOR[ap], markeredgecolor="white", markeredgewidth=0.5,
+                    elinewidth=0.9, capsize=1.8, zorder=3)
+        if m in bound:
+            ax.plot([bound[m]] * 2, [i - 0.32, i + 0.32], color=INK, lw=1.1, zorder=4)
     ax.set_xscale("log")
-    ax.set_xlim(floor, 400)
-    ax.set_yticks(range(len(order)))
-    ax.set_yticklabels([names[m] for m in order])
-    ax.invert_yaxis()
-    ax.set_xlabel("Exposure after revocation (s, log scale)")
+    ticks = [ZERO, 1e-3, 1e-2, 0.1, 1, 10]
+    ax.xaxis.set_major_locator(FixedLocator(ticks))
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.xaxis.set_major_formatter(FuncFormatter(
+        lambda v, _p: "0" if v < 5e-4 else ("1 ms" if v < 5e-3 else "10 ms" if v < 5e-2 else
+                                            "0.1 s" if v < 0.5 else f"{v:g} s")))
+    ax.set_xlim(2e-4, HI)
+    ax.axvspan(4.2e-4, 6.2e-4, color="white", zorder=1)  # axis break between 0 and the log scale
+    tr = ax.get_xaxis_transform()  # x in data, y in axes fraction: "//" on the x axis
+    for x0 in (4.3e-4, 5.3e-4):
+        ax.plot([x0, x0 * 1.12], [-0.025, 0.025], color=INK2, lw=0.8, transform=tr,
+                clip_on=False, zorder=5)
+    ax.set_yticks(range(len(order)), [names[m] for m in order])
+    ax.set_ylim(len(order) - 0.45, -0.6)
     ax.grid(axis="y", visible=False)
-    ax.xaxis.set_major_locator(LogLocator(base=10, numticks=7))
+    ax.set_xlabel("Exposure after revocation")
+    handles = [Line2D([], [], color=INK2, marker="o", ls="none", ms=4.5,
+                      label="Mean, 95 % CI"),
+               Line2D([], [], color=INK2, marker="o", ls="none", ms=2.6, alpha=0.55,
+                      label="Individual runs (10)"),
+               Line2D([], [], color=INK, marker="|", ls="none", ms=7, mew=1.1,
+                      label="Bound min($t_f$+TTL, $t_e$)$-t_r$")]
+    handles += [Patch(facecolor=COLOR[a], label=LABEL[a]) for a in ["gk", "kas", "abe"]]
+    fig.legend(handles=handles, loc="lower center", ncol=3, bbox_to_anchor=(0.55, -0.17),
+               handlelength=1.2)
     fig.tight_layout()
     _save(fig, out, "fig4_revocation_exposure")
 
