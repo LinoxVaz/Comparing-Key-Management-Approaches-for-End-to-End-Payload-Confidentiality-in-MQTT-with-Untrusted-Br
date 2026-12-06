@@ -1,0 +1,15 @@
+bench,label,n,iterations,median_ms,p95_ms,ops_per_s,bytes
+pipeline,TLS-only,1,200,0.0052,0.0101,190785.1,256
+pipeline,GK,1,200,0.497,1.0942,2012.2,439
+pipeline,KAS,1,200,0.4691,0.56,2131.8,440
+pipeline,CP-ABE,1,200,0.4543,0.518,2201.2,440
+gk_rotation,GK,5,200,0.4346,0.5166,2301.2,460
+gk_rotation,GK,20,200,1.7769,1.8446,562.8,1840
+gk_rotation,GK,50,200,4.4968,5.2952,222.4,4600
+kas_request_wrap,KAS,1,200,0.0878,0.1577,11389.3,92
+abe_encap,CP-ABE,1,20,29.8199,31.946,33.5,1450
+abe_decap,CP-ABE,1,20,25.9496,28.9246,38.5,1450
+abe_keygen,CP-ABE,1,20,33.4333,36.5849,29.9,1494
+abe_revocation,CP-ABE,5,6,134.3607,137.0544,7.4,5976
+abe_revocation,CP-ABE,20,6,646.8435,660.128,1.5,28386
+abe_revocation,CP-ABE,50,6,1714.0042,1717.7493,0.6,73206

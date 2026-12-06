@@ -1,0 +1,15 @@
+test,abe,gk,kas,tls_only
+S1a_capture,10/10,10/10,10/10,10/10
+S1b_mosquitto_db,10/10,10/10,10/10,10/10
+S2_unauthorized,10/10,10/10,10/10,n/a
+S3_ct_bitflip,10/10,10/10,10/10,
+S3_forged_as_publisher,10/10,10/10,10/10,
+S3_injections,10/10,10/10,10/10,n/a
+S3_key_msg_as_telemetry,10/10,,,
+S3_kid_modified,10/10,10/10,10/10,
+S3_moved_topic,10/10,10/10,10/10,
+S3_no_extra_accepts,10/10,10/10,10/10,
+S3_replay,10/10,10/10,10/10,
+S3_resigned_rogue,10/10,10/10,10/10,
+S3_seq_modified,10/10,10/10,10/10,
+S3_sig_bitflip,10/10,10/10,10/10,

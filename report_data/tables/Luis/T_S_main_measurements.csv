@@ -1,0 +1,5 @@
+host,approach,label,runs,S1a_payloads_published,S1a_payloads_recovered_by_broker_view,S1b_payloads_recovered_from_mosquitto_db,S1_plaintext_recovery_pct,S2_messages_received,S2_messages_decrypted,S2_unauthorized_decryption_pct,S3_injections,S3_member_rejections,S3_rejected_with_expected_reason_pct,S3_no_extra_accepts_pass,tests_passed,tests_failed
+Luis,tls_only,TLS-only,10,6000,6000,6000,100.0,,6000,100.0,,,,,20,0
+Luis,gk,GK,10,6000,0,0,0.0,5554.0,0,0.0,80.0,400.0,100.0,10.0,130,0
+Luis,kas,KAS,10,6000,0,0,0.0,6080.0,0,0.0,80.0,400.0,100.0,10.0,130,0
+Luis,abe,CP-ABE,10,6000,0,0,0.0,5565.0,0,0.0,90.0,450.0,100.0,10.0,140,0

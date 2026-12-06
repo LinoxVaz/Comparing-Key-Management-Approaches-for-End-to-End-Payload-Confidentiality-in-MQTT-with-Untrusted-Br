@@ -1,0 +1,5 @@
+host,approach,label,runs,S1a_payloads_published,S1a_payloads_recovered_by_broker_view,S1b_payloads_recovered_from_mosquitto_db,S1_plaintext_recovery_pct,S2_messages_received,S2_messages_decrypted,S2_unauthorized_decryption_pct,S3_injections,S3_member_rejections,S3_rejected_with_expected_reason_pct,S3_no_extra_accepts_pass,tests_passed,tests_failed
+Pedro,tls_only,TLS-only,10,5880,5880,5880,100.0,,5880,100.0,,,,,20,0
+Pedro,gk,GK,10,5892,0,0,0.0,5458.0,0,0.0,80.0,400.0,100.0,10.0,130,0
+Pedro,kas,KAS,10,5903,0,0,0.0,5983.0,0,0.0,80.0,400.0,100.0,10.0,130,0
+Pedro,abe,CP-ABE,10,5892,0,0,0.0,5467.0,0,0.0,90.0,450.0,100.0,10.0,140,0

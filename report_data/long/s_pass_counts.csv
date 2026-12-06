@@ -1,0 +1,89 @@
+host,approach,test,expected,runs,passed,failed,na
+Luis,tls_only,S1a_capture,canary>0; telemetry records >= published,10,10,0,0
+Luis,tls_only,S1b_mosquitto_db,canary>0; parked session; queued >= published,10,10,0,0
+Luis,tls_only,S2_unauthorized,n/a (no payload protection),0,0,0,0
+Luis,tls_only,S3_injections,n/a (no payload protection),0,0,0,0
+Luis,gk,S1a_capture,canary=0; telemetry records >= published,10,10,0,0
+Luis,gk,S1b_mosquitto_db,canary=0; parked session; queued >= published,10,10,0,0
+Luis,gk,S2_unauthorized,accepted=0; no key; refusal evidence; genuine messages key_unavailable,10,10,0,0
+Luis,gk,S3_injections,>0,10,10,0,0
+Luis,gk,S3_ct_bitflip,bad_signature,10,10,0,0
+Luis,gk,S3_sig_bitflip,bad_signature,10,10,0,0
+Luis,gk,S3_seq_modified,bad_signature,10,10,0,0
+Luis,gk,S3_kid_modified,bad_signature,10,10,0,0
+Luis,gk,S3_resigned_rogue,unknown_publisher,10,10,0,0
+Luis,gk,S3_forged_as_publisher,bad_signature,10,10,0,0
+Luis,gk,S3_moved_topic,replay,10,10,0,0
+Luis,gk,S3_replay,replay,10,10,0,0
+Luis,gk,S3_no_extra_accepts,no duplicate or unknown accepted msg_id,10,10,0,0
+Luis,kas,S1a_capture,canary=0; telemetry records >= published,10,10,0,0
+Luis,kas,S1b_mosquitto_db,canary=0; parked session; queued >= published,10,10,0,0
+Luis,kas,S2_unauthorized,accepted=0; no key; refusal evidence; genuine messages key_denied,10,10,0,0
+Luis,kas,S3_injections,>0,10,10,0,0
+Luis,kas,S3_ct_bitflip,bad_signature,10,10,0,0
+Luis,kas,S3_sig_bitflip,bad_signature,10,10,0,0
+Luis,kas,S3_seq_modified,bad_signature,10,10,0,0
+Luis,kas,S3_kid_modified,bad_signature,10,10,0,0
+Luis,kas,S3_resigned_rogue,unknown_publisher,10,10,0,0
+Luis,kas,S3_forged_as_publisher,bad_signature,10,10,0,0
+Luis,kas,S3_moved_topic,replay,10,10,0,0
+Luis,kas,S3_replay,replay,10,10,0,0
+Luis,kas,S3_no_extra_accepts,no duplicate or unknown accepted msg_id,10,10,0,0
+Luis,abe,S1a_capture,canary=0; telemetry records >= published,10,10,0,0
+Luis,abe,S1b_mosquitto_db,canary=0; parked session; queued >= published,10,10,0,0
+Luis,abe,S2_unauthorized,accepted=0; no key; refusal evidence; genuine messages key_unavailable,10,10,0,0
+Luis,abe,S3_injections,>0,10,10,0,0
+Luis,abe,S3_ct_bitflip,bad_signature,10,10,0,0
+Luis,abe,S3_sig_bitflip,bad_signature,10,10,0,0
+Luis,abe,S3_seq_modified,bad_signature,10,10,0,0
+Luis,abe,S3_kid_modified,bad_signature,10,10,0,0
+Luis,abe,S3_resigned_rogue,unknown_publisher,10,10,0,0
+Luis,abe,S3_forged_as_publisher,bad_signature,10,10,0,0
+Luis,abe,S3_moved_topic,replay,10,10,0,0
+Luis,abe,S3_replay,replay,10,10,0,0
+Luis,abe,S3_key_msg_as_telemetry,malformed,10,10,0,0
+Luis,abe,S3_no_extra_accepts,no duplicate or unknown accepted msg_id,10,10,0,0
+Pedro,tls_only,S1a_capture,canary>0; telemetry records >= published,10,10,0,0
+Pedro,tls_only,S1b_mosquitto_db,canary>0; parked session; queued >= published,10,10,0,0
+Pedro,tls_only,S2_unauthorized,n/a (no payload protection),0,0,0,0
+Pedro,tls_only,S3_injections,n/a (no payload protection),0,0,0,0
+Pedro,gk,S1a_capture,canary=0; telemetry records >= published,10,10,0,0
+Pedro,gk,S1b_mosquitto_db,canary=0; parked session; queued >= published,10,10,0,0
+Pedro,gk,S2_unauthorized,accepted=0; no key; refusal evidence; genuine messages key_unavailable,10,10,0,0
+Pedro,gk,S3_injections,>0,10,10,0,0
+Pedro,gk,S3_ct_bitflip,bad_signature,10,10,0,0
+Pedro,gk,S3_sig_bitflip,bad_signature,10,10,0,0
+Pedro,gk,S3_seq_modified,bad_signature,10,10,0,0
+Pedro,gk,S3_kid_modified,bad_signature,10,10,0,0
+Pedro,gk,S3_resigned_rogue,unknown_publisher,10,10,0,0
+Pedro,gk,S3_forged_as_publisher,bad_signature,10,10,0,0
+Pedro,gk,S3_moved_topic,replay,10,10,0,0
+Pedro,gk,S3_replay,replay,10,10,0,0
+Pedro,gk,S3_no_extra_accepts,no duplicate or unknown accepted msg_id,10,10,0,0
+Pedro,kas,S1a_capture,canary=0; telemetry records >= published,10,10,0,0
+Pedro,kas,S1b_mosquitto_db,canary=0; parked session; queued >= published,10,10,0,0
+Pedro,kas,S2_unauthorized,accepted=0; no key; refusal evidence; genuine messages key_denied,10,10,0,0
+Pedro,kas,S3_injections,>0,10,10,0,0
+Pedro,kas,S3_ct_bitflip,bad_signature,10,10,0,0
+Pedro,kas,S3_sig_bitflip,bad_signature,10,10,0,0
+Pedro,kas,S3_seq_modified,bad_signature,10,10,0,0
+Pedro,kas,S3_kid_modified,bad_signature,10,10,0,0
+Pedro,kas,S3_resigned_rogue,unknown_publisher,10,10,0,0
+Pedro,kas,S3_forged_as_publisher,bad_signature,10,10,0,0
+Pedro,kas,S3_moved_topic,replay,10,10,0,0
+Pedro,kas,S3_replay,replay,10,10,0,0
+Pedro,kas,S3_no_extra_accepts,no duplicate or unknown accepted msg_id,10,10,0,0
+Pedro,abe,S1a_capture,canary=0; telemetry records >= published,10,10,0,0
+Pedro,abe,S1b_mosquitto_db,canary=0; parked session; queued >= published,10,10,0,0
+Pedro,abe,S2_unauthorized,accepted=0; no key; refusal evidence; genuine messages key_unavailable,10,10,0,0
+Pedro,abe,S3_injections,>0,10,10,0,0
+Pedro,abe,S3_ct_bitflip,bad_signature,10,10,0,0
+Pedro,abe,S3_sig_bitflip,bad_signature,10,10,0,0
+Pedro,abe,S3_seq_modified,bad_signature,10,10,0,0
+Pedro,abe,S3_kid_modified,bad_signature,10,10,0,0
+Pedro,abe,S3_resigned_rogue,unknown_publisher,10,10,0,0
+Pedro,abe,S3_forged_as_publisher,bad_signature,10,10,0,0
+Pedro,abe,S3_moved_topic,replay,10,10,0,0
+Pedro,abe,S3_replay,replay,10,10,0,0
+Pedro,abe,S3_key_msg_as_telemetry,malformed,10,10,0,0
+Pedro,abe,S3_no_extra_accepts,no duplicate or unknown accepted msg_id,10,10,0,0
